@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/praetor-git/kestrel-launcher/releases/latest"><strong>Download v1.0.0 Installer</strong></a>
+  <a href="https://github.com/praetor-git/kestrel-launcher/releases/latest"><strong>Download v1.0.1 Installer</strong></a>
   &middot;
   <a href="#features">Features</a>
   &middot;
@@ -62,6 +62,7 @@
 - Built-in thumbnail generation, direct **Copy Image to Clipboard**, and **Open With** Windows app chooser.
 
 ### Updates & Data Safety
+- Direct **GitHub Page**, **Releases**, and **Report an Issue** links inside **Settings → About**, preconfigured for in-app updates from `praetor-git/kestrel-launcher`.
 - Installed builds separate user data (`%LOCALAPPDATA%\Kestrel Launcher\data`) from application files so updates never overwrite saves, covers, or settings.
 - In-app updater supporting HTTPS JSON manifests, GitHub Releases, and local `.exe` / `.zip` update packages (with SHA-256 verification and automatic pre-update safety snapshots).
 
@@ -70,7 +71,7 @@
 ## Installation
 
 ### Option 1 — Standalone Windows Installer (Recommended)
-1. Download **`Kestrel-Launcher-Setup-1.0.0.exe`** from the [Releases](https://github.com/praetor-git/kestrel-launcher/releases/latest) page.
+1. Download **`Kestrel-Launcher-Setup-1.0.1.exe`** from the [Releases](https://github.com/praetor-git/kestrel-launcher/releases/latest) page.
 2. Run the installer and follow the setup wizard (includes options for Desktop and Start Menu shortcuts).
 3. Launch **Kestrel Launcher** — no separate Python installation is required.
 

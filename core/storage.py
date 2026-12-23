@@ -12,8 +12,10 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.1"
 APP_NAME = "Kestrel"
+APP_REPO_SLUG = "praetor-git/kestrel-launcher"
+APP_REPO_URL = f"https://github.com/{APP_REPO_SLUG}"
 
 APP_ROOT = Path(__file__).resolve().parent.parent
 
@@ -125,7 +127,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "auto_check_updates": True,
     "update_channel": "stable",  # stable | beta
     "update_manifest_url": "",
-    "update_github_repo": "",
+    "update_github_repo": APP_REPO_SLUG,
     "cloud_sync": {
         "provider": "folder",  # folder | gdrive
         "folder_path": "",

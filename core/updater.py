@@ -165,7 +165,7 @@ def _launch_zip_patch(zip_path: Path) -> dict[str, Any]:
     """Validate a patch zip (never overwriting user data/) and apply it via a detached updater script."""
     with zipfile.ZipFile(zip_path, "r") as zf:
         names = [n.replace("\\", "/") for n in zf.namelist() if not n.endswith("/")]
-        has_app = any(n.lower() in ("kestrel.pyw", "ui/app.js") for n in names)
+        has_app = any(n.lower() in ("kestrel.pyw", "antigravity.pyw", "ui/app.js") for n in names)
         if not has_app:
             return {"ok": False, "error": "ZIP package does not look like a Kestrel Launcher update."}
         for n in names:

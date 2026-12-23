@@ -97,7 +97,7 @@ from .saves import (
     update_backup_note,
 )
 from .scanner import analyze_game_folder, clean_game_title, detect_engine, extract_steam_appid, find_game_executables, scan_library_root
-from .storage import APP_NAME, APP_ROOT, APP_VERSION, BACKUPS_DIR, COVERS_DIR, DATA_DIR, DLSS_VAULT_DIR, OPTISCALER_VAULT_DIR, RANKING_ASSETS_DIR, Storage
+from .storage import APP_NAME, APP_REPO_SLUG, APP_REPO_URL, APP_ROOT, APP_VERSION, BACKUPS_DIR, COVERS_DIR, DATA_DIR, DLSS_VAULT_DIR, OPTISCALER_VAULT_DIR, RANKING_ASSETS_DIR, Storage
 from .updater import apply_local_update_package, check_for_updates, download_and_apply_update
 from .win_media import copy_image_to_clipboard, open_with_chooser
 
@@ -677,6 +677,8 @@ class LauncherAPI:
         return {
             "app_name": APP_NAME,
             "app_version": APP_VERSION,
+            "repo_slug": APP_REPO_SLUG,
+            "repo_url": APP_REPO_URL,
             "settings": lib["settings"],
             "games": games,
             "collections": lib["collections"],
@@ -1788,6 +1790,8 @@ class LauncherAPI:
         return {
             "app_name": APP_NAME,
             "app_version": APP_VERSION,
+            "repo_slug": APP_REPO_SLUG,
+            "repo_url": APP_REPO_URL,
             "install_dir": str(APP_ROOT),
             "data_dir": str(DATA_DIR),
             "is_installed": (APP_ROOT / "installed.flag").is_file(),

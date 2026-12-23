@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.0.1 — Crisp Hover Covers, GitHub Links & Bugfixes
+
+### Fixed
+- **Cover art hover blur:** Removed CSS `perspective(900px)`, mouse-tracking 3D `rotateX`/`rotateY` tilt, and double `scale(...)` transforms on game cards (`.game-card`, `.card-art img`), hero posters (`.hero-poster`), tier-list tiles (`.rank-tile`), and media gallery thumbnails (`.media-thumb img`) so artwork stays pixel-sharp on hover in Chromium/WebView2.
+- **Duplicate CSS rules:** Merged duplicate `.game-card` / `.game-card:hover` declarations in `ui/styles.css`.
+- **Update check flush bug:** Clicking **Check for Updates** in Settings now saves any unsaved edits in the channel, GitHub repo, or manifest URL fields before checking.
+- **Settings re-render race:** Passed navigation token (`tok`) on all `renderSettingsView` refresh callbacks (theme switch, media folder add/remove, hardware re-detect).
+- **ZIP updater validation:** Added `antigravity.pyw` to accepted entry names in `core/updater.py`.
+
+### Added
+- **GitHub & About links:** Added **GitHub Page**, **Releases**, and **Report an Issue** buttons inside Settings → About with a custom GitHub icon.
+- **Default update repository:** Preconfigured `update_github_repo` to `praetor-git/kestrel-launcher` and exposed `repo_url` / `repo_slug` via `get_bootstrap()` and `get_app_info()`.
+- **Startup update check:** Wired the `auto_check_updates` setting to perform a quiet background check 3.5 seconds after launch and notify only when a newer release is available.
+
 ## v1.0.0 — Initial Release (Python)
 
 First public release of **Kestrel Launcher**, built with Python + `pywebview` (Edge WebView2).

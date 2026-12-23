@@ -41,7 +41,9 @@
 
   const state = {
     api: null,
-    appVersion: "1.0.0",
+    appVersion: "1.0.1",
+    repoSlug: "praetor-git/kestrel-launcher",
+    repoUrl: "https://github.com/praetor-git/kestrel-launcher",
     settings: {},
     games: [],
     collections: [],
@@ -415,33 +417,9 @@
     }, { passive: true });
   }
 
-  // Subtle GPU-only 3D tilt-lite on game posters
-  function bindCardTilt(root) {
-    if (state.settings.motion !== "full") return;
-    $$(".game-card", root).forEach((card) => {
-      if (card.__tiltBound) return;
-      card.__tiltBound = true;
-      let raf = 0;
-      let tx = 0, ty = 0;
-      card.addEventListener("mousemove", (e) => {
-        const r = card.getBoundingClientRect();
-        const px = (e.clientX - r.left) / r.width - 0.5;
-        const py = (e.clientY - r.top) / r.height - 0.5;
-        tx = (-py * 5.2).toFixed(2);
-        ty = (px * 5.2).toFixed(2);
-        if (!raf) {
-          raf = requestAnimationFrame(() => {
-            card.style.setProperty("--rx", `${tx}deg`);
-            card.style.setProperty("--ry", `${ty}deg`);
-            raf = 0;
-          });
-        }
-      }, { passive: true });
-      card.addEventListener("mouseleave", () => {
-        card.style.setProperty("--rx", "0deg");
-        card.style.setProperty("--ry", "0deg");
-      });
-    });
+  // Disabled 3D perspective tilt: Chromium/WebView2 blurs cover artwork textures on fractional rotateX/Y/scale.
+  function bindCardTilt(_root) {
+    // Cards now use crisp integer-pixel hover lifts via CSS only.
   }
 
   // ================= BOOTSTRAP & CHROME =================
@@ -2687,7 +2665,7 @@
                 <option value="beta" ${s.update_channel === "beta" ? "selected" : ""}>Beta / Pre-releases</option>
               </select>
             </div>
-            <div class="field"><label>GitHub Update Repo (optional, owner/repo)</label><input id="set-upd-repo" class="input mono" placeholder="e.g. yourname/kestrel-launcher" value="${esc(s.update_github_repo || "")}" /></div>
+            <div class="field"><label>GitHub Update Repo (optional, owner/repo)</label><input id="set-upd-repo" class="input mono" placeholder="praetor-git/kestrel-launcher" value="${esc(s.update_github_repo || "")}" /></div>
             <div class="field" style="grid-column:1 / -1"><label>Custom Update Manifest URL (optional HTTPS JSON)</label><input id="set-upd-url" class="input mono" placeholder="https://example.com/kestrel-update.json" value="${esc(s.update_manifest_url || "")}" /></div>
           </div>
           <div class="row-inline mt-2" style="justify-content:space-between">
@@ -2712,6 +2690,12 @@
             </div>
             <span class="pill pill-accent mono" style="font-size:12px">Version ${esc(state.appVersion)}</span>
           </div>
+          <div class="about-links">
+            <button class="btn btn-sm btn-secondary" id="btn-about-github">${icon("github")} GitHub Page</button>
+            <button class="btn btn-sm btn-secondary" id="btn-about-releases">${icon("download")} Releases</button>
+            <button class="btn btn-sm btn-ghost" id="btn-about-issues">${icon("external")} Report an Issue</button>
+            <span class="muted mono" style="font-size:11.5px;margin-left:auto">${esc(state.repoSlug)}</span>
+          </div>
         </div>
       </div>
     `;
@@ -2721,7 +2705,7 @@
         applyTheme(b.dataset.setTheme);
         applyAppearance();
         await state.api.update_settings({ theme: b.dataset.setTheme });
-        renderSettingsView(vp);
+        renderSettingsView(vp, tok);
       };
     });
     const bindSave = (id, key, type = "bool", onAfter = null) => {
@@ -2814,7 +2798,7 @@
       const next = Array.from(new Set([...(state.settings.media_folders || []), p]));
       state.settings.media_folders = next;
       await state.api.update_settings({ media_folders: next });
-      renderSettingsView(vp);
+      renderSettingsView(vp, tok);
     };
     $$("[data-del-mf]", vp).forEach((b) => {
       b.onclick = async () => {
@@ -2822,11 +2806,11 @@
         const next = (state.settings.media_folders || []).filter((_, i) => i !== idx);
         state.settings.media_folders = next;
         await state.api.update_settings({ media_folders: next });
-        renderSettingsView(vp);
+        renderSettingsView(vp, tok);
       };
     });
 
-    $("#btn-refresh-hw").onclick = async () => { state.hardware = await state.api.get_hardware(true); renderSidebar(); renderSettingsView(vp); };
+    $("#btn-refresh-hw").onclick = async () => { state.hardware = await state.api.get_hardware(true); renderSidebar(); renderSettingsView(vp, tok); };
     bindSave("#set-upd-ch", "update_channel", "str");
     bindSave("#set-upd-repo", "update_github_repo", "str");
     bindSave("#set-upd-url", "update_manifest_url", "str");
@@ -2837,9 +2821,21 @@
       if (r.cancelled) return;
       toast(r.ok ? (r.message || "Launching updater…") : (r.error || "Update failed."), r.ok ? "success" : "error", 5000);
     };
+    if ($("#btn-about-github")) $("#btn-about-github").onclick = () => state.api.open_url(state.repoUrl);
+    if ($("#btn-about-releases")) $("#btn-about-releases").onclick = () => state.api.open_url(`${state.repoUrl}/releases`);
+    if ($("#btn-about-issues")) $("#btn-about-issues").onclick = () => state.api.open_url(`${state.repoUrl}/issues`);
     if ($("#btn-check-upd")) $("#btn-check-upd").onclick = async () => {
       const box = $("#upd-status-box");
       const btn = $("#btn-check-upd");
+      // Flush any unsaved text edits in the update fields before checking
+      const patch = {};
+      if ($("#set-upd-ch")) patch.update_channel = $("#set-upd-ch").value;
+      if ($("#set-upd-repo")) patch.update_github_repo = $("#set-upd-repo").value.trim();
+      if ($("#set-upd-url")) patch.update_manifest_url = $("#set-upd-url").value.trim();
+      if (Object.keys(patch).length) {
+        Object.assign(state.settings, patch);
+        await state.api.update_settings(patch);
+      }
       btn.disabled = true;
       btn.innerHTML = `${icon("refresh")} Checking…`;
       const r = await state.api.check_app_updates();
@@ -4472,7 +4468,9 @@
     try {
       state.api = await waitForApi();
       const boot = await state.api.get_bootstrap();
-      state.appVersion = boot.app_version || "1.0.0";
+      state.appVersion = boot.app_version || "1.0.1";
+      state.repoSlug = boot.repo_slug || state.repoSlug;
+      state.repoUrl = boot.repo_url || state.repoUrl;
       state.settings = boot.settings || {};
       state.games = boot.games || [];
       state.collections = boot.collections || [];
@@ -4514,6 +4512,15 @@
       // Show gorgeous First-Start Onboarding Wizard if user hasn't picked preferences yet!
       if (!state.settings.onboarding_completed) {
         setTimeout(() => openOnboardingWizard(false), 180);
+      } else if (state.settings.auto_check_updates !== false && (state.settings.update_github_repo || state.settings.update_manifest_url)) {
+        setTimeout(async () => {
+          try {
+            const r = await state.api.check_app_updates();
+            if (r?.ok && r.update_available && r.latest_version) {
+              toast(`Update ${r.latest_version} available — open Settings → Software Updates.`, "info", 6000);
+            }
+          } catch {}
+        }, 3500);
       }
     } catch (err) {
       document.body.innerHTML = `<div style="padding:40px;color:#fff;font-family:sans-serif"><h2>Startup Error</h2><pre>${esc(err.stack || err)}</pre></div>`;
