@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="obsidian" data-motion="full">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kestrel Launcher</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Native Win32 8-direction resize grips for borderless window -->
+  <div class="resize-grip grip-n" data-edge="n"></div>
+  <div class="resize-grip grip-s" data-edge="s"></div>
+  <div class="resize-grip grip-w" data-edge="w"></div>
+  <div class="resize-grip grip-e" data-edge="e"></div>
+  <div class="resize-grip grip-nw" data-edge="nw"></div>
+  <div class="resize-grip grip-ne" data-edge="ne"></div>
+  <div class="resize-grip grip-sw" data-edge="sw"></div>
+  <div class="resize-grip grip-se" data-edge="se"></div>
+
+  <!-- Ambient cover-driven backdrop glow -->
+  <div id="ambient-bg" class="ambient-bg"></div>
+
+  <!-- App Frame -->
+  <div class="app-frame">
+    <!-- Custom Borderless Titlebar -->
+    <header id="titlebar" class="titlebar">
+      <div class="tb-left">
+        <button id="btn-sidebar-toggle" class="tb-icon-btn" title="Toggle sidebar"></button>
+        <div class="nav-history-btns">
+          <button id="btn-hist-back" class="tb-icon-btn" title="Back (Mouse Back / Alt+←)" disabled></button>
+          <button id="btn-hist-fwd" class="tb-icon-btn" title="Forward (Mouse Forward / Alt+→)" disabled></button>
+        </div>
+        <button id="btn-brand-home" class="brand-mark" title="Go to Main Library (Alt+H)">
+          <span class="brand-ico" id="brand-ico"></span>
+          <span class="brand-text">KESTREL</span>
+        </button>
+      </div>
+
+      <div class="tb-center">
+        <button id="btn-cmd-palette" class="cmd-trigger" title="Quick Search & Commands (Ctrl+K)">
+          <span id="cmd-search-ico"></span>
+          <span>Search games, mods, tweaks...</span>
+          <kbd>Ctrl+K</kbd>
+        </button>
+      </div>
+
+      <div class="tb-right">
+        <div id="running-pill" class="running-pill hidden"></div>
+        <div id="mode-switch" class="mode-switch" title="Switch between Simple & Detailed Mode">
+          <button data-uimode="simple" type="button">Simple</button>
+          <button data-uimode="detailed" type="button" class="active">Detailed</button>
+        </div>
+        <button id="btn-theme-quick" class="tb-icon-btn" title="Switch Theme"></button>
+        <div class="win-controls">
+          <button id="win-min" class="win-btn" title="Minimize"></button>
+          <button id="win-max" class="win-btn" title="Maximize / Restore"></button>
+          <button id="win-close" class="win-btn win-close" title="Close"></button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Body -->
+    <div class="app-body">
+      <!-- Navigation Sidebar -->
+      <aside id="sidebar" class="sidebar">
+        <nav class="nav-group">
+          <button class="nav-item active" data-view="library">
+            <span class="nav-ico" data-icon="grid"></span>
+            <span class="nav-label">Library</span>
+            <span id="badge-library-count" class="nav-badge">0</span>
+          </button>
+          <button class="nav-item" data-view="favorites">
+            <span class="nav-ico" data-icon="heart"></span>
+            <span class="nav-label">Favorites</span>
+            <span id="badge-fav-count" class="nav-badge">0</span>
+          </button>
+          <button class="nav-item" data-view="trophies">
+            <span class="nav-ico" data-icon="trophy"></span>
+            <span class="nav-label">Trophies</span>
+            <span id="badge-trophy-lvl" class="nav-badge">Lv.1</span>
+          </button>
+          <button class="nav-item" data-view="rankings">
+            <span class="nav-ico" data-icon="crown"></span>
+            <span class="nav-label">Tier List & Top 10</span>
+          </button>
+          <button class="nav-item" data-view="backups">
+            <span class="nav-ico" data-icon="shield"></span>
+            <span class="nav-label">Backups &amp; Cloud</span>
+          </button>
+          <button class="nav-item" data-view="stats">
+            <span class="nav-ico" data-icon="chart"></span>
+            <span class="nav-label">Stats & History</span>
+          </button>
+          <button class="nav-item" data-view="vault">
+            <span class="nav-ico" data-icon="vault"></span>
+            <span class="nav-label">DLL & OptiScaler</span>
+          </button>
+          <button class="nav-item" data-view="settings">
+            <span class="nav-ico" data-icon="settings"></span>
+            <span class="nav-label">Settings</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-divider"></div>
+
+        <div class="sidebar-section">
+          <div class="sidebar-section-head">
+            <span>GENRES & FOLDERS</span>
+            <div class="row-inline" style="gap:2px">
+              <button id="btn-autosort-genres" class="mini-icon-btn" title="Auto-fetch genres online & sort games"></button>
+              <button id="btn-add-collection" class="mini-icon-btn" title="New folder / collection"></button>
+            </div>
+          </div>
+          <div id="collections-list" class="collections-list"></div>
+        </div>
+
+        <div class="sidebar-footer">
+          <div id="sidebar-hw" class="hw-mini"></div>
+          <div id="sidebar-ver" class="ver-mini"></div>
+        </div>
+      </aside>
+
+      <!-- Content Viewport -->
+      <main id="main-viewport" class="main-viewport">
+        <!-- Rendered dynamically by app.js -->
+      </main>
+    </div>
+  </div>
+
+  <!-- Game Detail Drawer / Full Overlay -->
+  <div id="detail-overlay" class="detail-overlay hidden">
+    <div id="detail-panel" class="detail-panel"></div>
+  </div>
+
+  <!-- Theme Popover -->
+  <div id="theme-popover" class="popover hidden"></div>
+
+  <!-- Add Game Popover -->
+  <div id="add-popover" class="popover hidden"></div>
+
+  <!-- Generic Modal Host -->
+  <div id="modal-backdrop" class="modal-backdrop hidden">
+    <div id="modal-box" class="modal-box"></div>
+  </div>
+
+  <!-- Command Palette (Ctrl+K) -->
+  <div id="cmd-backdrop" class="modal-backdrop hidden">
+    <div class="cmd-box">
+      <div class="cmd-input-row">
+        <span id="cmd-modal-ico"></span>
+        <input id="cmd-input" type="text" placeholder="Type a game name, action, theme, or tool..." autocomplete="off" />
+        <kbd>Esc</kbd>
+      </div>
+      <div id="cmd-results" class="cmd-results"></div>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div id="toast-stack" class="toast-stack"></div>
+  <div id="ps-trophy-host" class="ps-trophy-host"></div>
+
+  <!-- First-Start Onboarding Wizard -->
+  <div id="onboarding-backdrop" class="onboarding-backdrop hidden"></div>
+
+  <script src="icons.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

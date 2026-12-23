@@ -1,0 +1,30 @@
+# User data & runtime state
+data/
+cloud_oauth.json
+*.flag
+*.log
+
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Build & packaging outputs
+build/
+dist/
+*.egg-info/
+*.exe
+*.zip
+*.7z
+*.tmp
+*.kestrel_tmp
+
+# Editor & OS files
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
+.DS_Store
