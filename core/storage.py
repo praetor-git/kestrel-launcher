@@ -12,7 +12,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.1.2"
 APP_NAME = "Kestrel"
 APP_REPO_SLUG = "praetor-git/kestrel-launcher"
 APP_REPO_URL = f"https://github.com/{APP_REPO_SLUG}"
@@ -78,6 +78,7 @@ def ensure_dirs() -> None:
 
 
 DEFAULT_SETTINGS: dict[str, Any] = {
+    "language": "en",  # en | fa
     "ui_mode": "detailed",  # simple | detailed
     "onboarding_completed": False,
     "theme": "obsidian",
@@ -99,6 +100,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "backup_retention": 15,
     "minimize_on_launch": False,
     "restore_on_exit": True,
+    "close_action": "ask",  # ask | tray | exit
     "break_reminder_minutes": 0,
     "auto_fetch_covers": True,
     "auto_fetch_genres": True,

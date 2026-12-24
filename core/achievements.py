@@ -982,6 +982,7 @@ def get_game_achievements(game: dict[str, Any]) -> dict[str, Any]:
             "unlocked": is_un,
             "unlocked_at": un_at,
             "unlock_source": un_src,
+            "is_manual": bool(is_un and un_src == "Manual"),
         })
 
     if not cache and local_unlocked:

@@ -50,6 +50,7 @@
           <button data-uimode="simple" type="button">Simple</button>
           <button data-uimode="detailed" type="button" class="active">Detailed</button>
         </div>
+        <button id="btn-big-picture" class="tb-icon-btn" title="Big Picture / Controller Mode (F11)"></button>
         <button id="btn-theme-quick" class="tb-icon-btn" title="Switch Theme"></button>
         <div class="win-controls">
           <button id="win-min" class="win-btn" title="Minimize"></button>
@@ -90,6 +91,10 @@
           <button class="nav-item" data-view="stats">
             <span class="nav-ico" data-icon="chart"></span>
             <span class="nav-label">Stats & History</span>
+          </button>
+          <button class="nav-item" data-view="perf">
+            <span class="nav-ico" data-icon="cpu"></span>
+            <span class="nav-label">Can I Run It?</span>
           </button>
           <button class="nav-item" data-view="vault">
             <span class="nav-ico" data-icon="vault"></span>
@@ -162,7 +167,19 @@
   <!-- First-Start Onboarding Wizard -->
   <div id="onboarding-backdrop" class="onboarding-backdrop hidden"></div>
 
+  <!-- Big Picture / Controller Hint Bar -->
+  <div id="bp-hint-bar" class="bp-hint-bar hidden">
+    <span><kbd>D-Pad / Stick</kbd> Navigate</span>
+    <span><kbd>A</kbd> Select</span>
+    <span><kbd>X</kbd> Play / Stop</span>
+    <span><kbd>B</kbd> Back</span>
+    <span><kbd>LB / RB</kbd> Switch Tabs</span>
+    <span><kbd>Start</kbd> Settings</span>
+    <span><kbd>Y</kbd> Exit Big Picture</span>
+  </div>
+
   <script src="icons.js"></script>
+  <script src="i18n.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

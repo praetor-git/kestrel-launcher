@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/praetor-git/kestrel-launcher/releases/latest"><strong>Download v1.0.1 Installer</strong></a>
+  <a href="https://github.com/praetor-git/kestrel-launcher/releases/latest"><strong>Download v1.1.2 Installer</strong></a>
   &middot;
   <a href="#features">Features</a>
   &middot;
@@ -25,6 +25,11 @@
 ## Features
 
 ### Library & Experience
+- **English & Persian (فارسی — RTL)** support with full right-to-left layout mirroring and instant switching in Settings.
+- **Big Picture / Controller Mode** (`F11` or topbar gamepad button) using the native Gamepad API (Xbox/XInput, DualSense, Switch Pro).
+- **Can I Run It?** sidebar section with detailed hardware specs, **relative** online ratings (incl. **Ray Tracing** & **Path Tracing**), and approximate FPS estimates for installed & Steam online titles.
+- **Per-Game Launch Profiles** and **Playtime & Crash Watchdog** with recovery shortcuts.
+- **Hidden Taskbar Tray** support with a close prompt & **Remember my choice** option.
 - **Modern borderless resizable UI** powered by `pywebview` (Microsoft Edge WebView2) with smooth high-refresh-rate scrolling, mouse back/forward navigation, and responsive full-screen hero layouts.
 - **Simple & Detailed modes** with a first-run onboarding wizard (mode + theme selection).
 - **10 themes** (5 dark, 5 light) with gradients and optional adaptive accents extracted from game cover art:
@@ -71,7 +76,7 @@
 ## Installation
 
 ### Option 1 — Standalone Windows Installer (Recommended)
-1. Download **`Kestrel-Launcher-Setup-1.0.1.exe`** from the [Releases](https://github.com/praetor-git/kestrel-launcher/releases/latest) page.
+1. Download **`Kestrel-Launcher-Setup-1.1.2.exe`** from the [Releases](https://github.com/praetor-git/kestrel-launcher/releases/latest) page.
 2. Run the installer and follow the setup wizard (includes options for Desktop and Start Menu shortcuts).
 3. Launch **Kestrel Launcher** — no separate Python installation is required.
 
@@ -94,7 +99,7 @@ pip install -r requirements.txt
 #### Launch
 - Double-click **`Launch Kestrel.bat`**, or run:
   ```powershell
-  pythonw Antigravity.pyw
+  pythonw Kestrel.pyw
   ```
 
 To keep all app data next to the project folder (portable mode), create an empty file named `portable.flag` in the root directory.
@@ -105,7 +110,7 @@ To keep all app data next to the project folder (portable mode), create an empty
 
 ```text
 kestrel-launcher/
-├── Antigravity.pyw        # Borderless pywebview entry point & local HTTP asset server
+├── Kestrel.pyw        # Borderless pywebview entry point & local HTTP asset server
 ├── Launch Kestrel.bat     # Portable Windows launcher script
 ├── requirements.txt       # Python runtime dependencies
 ├── core/
@@ -122,6 +127,7 @@ kestrel-launcher/
 │   ├── optiscaler.py      # OptiScaler release downloader, installer & INI manager
 │   ├── dlss_manager.py    # DLSS/NGX/Streamline scanner, vault & preset overrides
 │   ├── pe_info.py         # Native Windows PE version metadata reader
+│   ├── perf_estimator.py  # Relative hardware rating (incl. RT/PT) & game estimator
 │   ├── hardware.py        # Cached hardware detection for UE preset recommendations
 │   ├── ue_tweaker.py      # Unreal Engine 4/5 INI tweaker
 │   ├── config_fx.py       # Universal post-processing config editor

@@ -8,6 +8,7 @@ import ctypes
 from ctypes import wintypes
 import json
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -97,7 +98,8 @@ from .saves import (
     update_backup_note,
 )
 from .scanner import analyze_game_folder, clean_game_title, detect_engine, extract_steam_appid, find_game_executables, scan_library_root
-from .storage import APP_NAME, APP_REPO_SLUG, APP_REPO_URL, APP_ROOT, APP_VERSION, BACKUPS_DIR, COVERS_DIR, DATA_DIR, DLSS_VAULT_DIR, OPTISCALER_VAULT_DIR, RANKING_ASSETS_DIR, Storage
+from .perf_estimator import estimate_game_performance, rate_hardware, search_online_titles
+from .storage import APP_NAME, APP_REPO_SLUG, APP_REPO_URL, APP_ROOT, APP_VERSION, BACKUPS_DIR, COVERS_DIR, DATA_DIR, DLSS_VAULT_DIR, LOGS_DIR, OPTISCALER_VAULT_DIR, RANKING_ASSETS_DIR, Storage
 from .updater import apply_local_update_package, check_for_updates, download_and_apply_update
 from .win_media import copy_image_to_clipboard, open_with_chooser
 
@@ -608,8 +610,119 @@ class LauncherAPI:
         except Exception as exc:
             _log.warning("save geometry failed: %s", exc)
 
+    def _ensure_tray_icon(self) -> None:
+        if getattr(self, "_tray_icon", None) is not None:
+            return
+        if not self._window or not getattr(self._window, "native", None) or os.name != "nt":
+            return
+        try:
+            import clr  # noqa: F401
+            clr.AddReference("System.Windows.Forms")
+            clr.AddReference("System.Drawing")
+            from System import Action, EventHandler
+            import System.Drawing as Drawing
+            import System.Windows.Forms as WinForms
+
+            form = self._window.native
+
+            def _create() -> None:
+                if getattr(self, "_tray_icon", None) is not None:
+                    return
+                ni = WinForms.NotifyIcon()
+                ico_path = APP_ROOT / "ui" / "assets" / "kestrel.ico"
+                try:
+                    ni.Icon = Drawing.Icon(str(ico_path)) if ico_path.is_file() else Drawing.SystemIcons.Application
+                except Exception:
+                    ni.Icon = Drawing.SystemIcons.Application
+                ni.Text = f"{APP_NAME} Launcher"
+                menu = WinForms.ContextMenuStrip()
+                open_item = WinForms.ToolStripMenuItem(f"Open {APP_NAME} Launcher")
+                open_item.Click += EventHandler(lambda s, e: self.win_restore_from_tray())
+                exit_item = WinForms.ToolStripMenuItem("Exit Completely")
+                exit_item.Click += EventHandler(lambda s, e: self.win_close())
+                menu.Items.Add(open_item)
+                menu.Items.Add(WinForms.ToolStripSeparator())
+                menu.Items.Add(exit_item)
+                ni.ContextMenuStrip = menu
+                ni.DoubleClick += EventHandler(lambda s, e: self.win_restore_from_tray())
+                ni.Visible = True
+                self._tray_icon = ni
+                self._tray_menu = menu
+
+            form.BeginInvoke(Action(_create))
+        except Exception as exc:
+            _log.warning("Could not create tray icon: %s", exc)
+
+    def win_dispose_tray(self) -> None:
+        ni = getattr(self, "_tray_icon", None)
+        if ni is None:
+            return
+        self._tray_icon = None
+        try:
+            form = self._window.native if self._window else None
+            if form is not None:
+                from System import Action
+
+                def _cleanup() -> None:
+                    try:
+                        ni.Visible = False
+                        ni.Dispose()
+                    except Exception:
+                        pass
+
+                if getattr(form, "InvokeRequired", False):
+                    form.Invoke(Action(_cleanup))
+                else:
+                    _cleanup()
+            else:
+                ni.Visible = False
+                ni.Dispose()
+        except Exception:
+            pass
+
+    def win_hide_to_tray(self) -> dict[str, Any]:
+        self.win_save_geometry()
+        if not self._window or not getattr(self._window, "native", None) or os.name != "nt":
+            return self.win_minimize()
+        try:
+            from System import Action
+            self._ensure_tray_icon()
+            form = self._window.native
+
+            def _hide() -> None:
+                form.ShowInTaskbar = False
+                form.Hide()
+
+            form.BeginInvoke(Action(_hide))
+            return {"ok": True, "tray": True}
+        except Exception as exc:
+            _log.warning("hide_to_tray failed: %s", exc)
+            return self.win_minimize()
+
+    def win_restore_from_tray(self) -> dict[str, Any]:
+        if not self._window or not getattr(self._window, "native", None) or os.name != "nt":
+            return {"ok": False}
+        try:
+            from System import Action
+            import System.Windows.Forms as WinForms
+            form = self._window.native
+
+            def _show() -> None:
+                form.ShowInTaskbar = True
+                form.Show()
+                if form.WindowState == WinForms.FormWindowState.Minimized:
+                    form.WindowState = WinForms.FormWindowState.Normal
+                form.Activate()
+                self.win_dispose_tray()
+
+            form.BeginInvoke(Action(_show))
+            return {"ok": True}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
     def win_close(self) -> dict[str, Any]:
         self.win_save_geometry()
+        self.win_dispose_tray()
         if self._window:
             self._window.destroy()
         return {"ok": True}
@@ -736,6 +849,112 @@ class LauncherAPI:
 
     def get_hardware(self, force: bool = False) -> dict[str, Any]:
         return get_hardware_info(force_refresh=force)
+
+    def rate_hardware(self, force_online: bool = False) -> dict[str, Any]:
+        hw = get_hardware_info(force_refresh=False)
+        return rate_hardware(hw, force_online=force_online)
+
+    def search_perf_titles(self, query: str) -> list[dict[str, Any]]:
+        return search_online_titles(query)
+
+    def estimate_game_perf(
+        self,
+        game_id: str = "",
+        title: str = "",
+        appid: str = "",
+        force_refresh: bool = False,
+    ) -> dict[str, Any]:
+        hw = get_hardware_info(force_refresh=False)
+        eng = ""
+        installed = False
+        if game_id:
+            g = self._storage.get_game(game_id)
+            if g:
+                title = title or str(g.get("title") or "")
+                appid = appid or str(g.get("steam_appid") or "")
+                eng = str(g.get("engine") or "")
+                installed = True
+        if not title and not appid:
+            return {"ok": False, "error": "Enter a game title or select an installed game."}
+        return estimate_game_performance(
+            hw,
+            title=title,
+            appid=appid,
+            engine=eng,
+            installed=installed,
+            force_refresh=force_refresh,
+        )
+
+    def build_bug_report(
+        self,
+        kind: str = "bug",
+        summary: str = "",
+        details: str = "",
+        include_hw: bool = True,
+        include_logs: bool = True,
+    ) -> dict[str, Any]:
+        """Build a privacy-sanitized bug report or feedback payload + pre-filled GitHub Issue URL."""
+        import urllib.parse
+
+        def _scrub(text: str) -> str:
+            t = str(text or "")
+            t = re.sub(r"(?i)([A-Z]:\\Users\\)[^\\/\s]+", r"\1<user>", t)
+            t = re.sub(r"(?i)(/home/)[^/\s]+", r"\1<user>", t)
+            return t
+
+        is_feedback = str(kind).lower() == "feedback"
+        label = "feedback" if is_feedback else "bug"
+        clean_title = summary.strip() or ("Feature idea / feedback" if is_feedback else "Bug report")
+        title_prefix = "[Feedback] " if is_feedback else "[Bug] "
+        full_title = title_prefix + clean_title
+
+        sections = [
+            f"### {'Feedback / Suggestion' if is_feedback else 'Description'}",
+            _scrub(details.strip() or "(Describe what happened or what you'd like to see.)"),
+            "",
+            "### App Info",
+            f"- **Version:** `v{APP_VERSION}` (Python)",
+            f"- **Mode:** `{'installed' if (APP_ROOT / 'installed.flag').is_file() else 'source/portable'}`",
+        ]
+        if include_hw:
+            hw = get_hardware_info(force_refresh=False)
+            gpu = hw.get("gpu") or {}
+            disp = hw.get("display") or {}
+            sections.extend([
+                f"- **OS:** {hw.get('os', 'Unknown')}",
+                f"- **GPU:** {gpu.get('name', 'Unknown')} ({gpu.get('vram_gb', '?')} GB VRAM, Driver {gpu.get('driver_version') or 'n/a'})",
+                f"- **CPU:** {hw.get('cpu', 'Unknown')} ({hw.get('cpu_cores', '?')}C/{hw.get('cpu_threads', '?')}T)",
+                f"- **RAM:** {hw.get('ram_gb', '?')} GB",
+            ])
+            if disp.get("resolution"):
+                hz = f" @ {disp['refresh_hz']}Hz" if disp.get("refresh_hz") else ""
+                sections.append(f"- **Display:** {disp['resolution']}{hz}")
+
+        if include_logs and not is_feedback:
+            log_path = LOGS_DIR / "app.log"
+            if log_path.is_file():
+                try:
+                    lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-25:]
+                    if lines:
+                        scrubbed_log = _scrub("\n".join(lines))[-1600:]
+                        sections.extend(["", "### Recent Log Excerpt (sanitized)", "```text", scrubbed_log, "```"])
+                except Exception:
+                    pass
+
+        body_md = "\n".join(sections)
+        url_body = body_md[:4500]
+        params = urllib.parse.urlencode({
+            "title": full_title[:180],
+            "body": url_body,
+            "labels": label,
+        })
+        issue_url = f"{APP_REPO_URL}/issues/new?{params}"
+        return {
+            "ok": True,
+            "title": full_title,
+            "body": body_md,
+            "issue_url": issue_url,
+        }
 
     def update_settings(self, patch: dict[str, Any]) -> dict[str, Any]:
         updated = self._storage.update_settings(patch)
@@ -1052,11 +1271,50 @@ class LauncherAPI:
     # ==========================================================
     # Launch / Stop
     # ==========================================================
-    def launch_game(self, game_id: str) -> dict[str, Any]:
-        return self._launcher.launch(game_id)
+    def launch_game(self, game_id: str, profile_id: str = "") -> dict[str, Any]:
+        return self._launcher.launch(game_id, profile_id=profile_id)
 
     def stop_game(self, game_id: str) -> dict[str, Any]:
         return self._launcher.stop_game(game_id)
+
+    def save_launch_profile(self, game_id: str, profile: dict[str, Any]) -> dict[str, Any]:
+        game = self._storage.get_game(game_id)
+        if not game:
+            return {"ok": False, "error": "Game not found."}
+        name = str(profile.get("name") or "").strip()
+        if not name:
+            return {"ok": False, "error": "Profile name is required."}
+        exe_path = str(profile.get("exe_path") or game.get("exe_path") or "").strip()
+        profiles = list(game.get("launch_profiles") or [])
+        pid = str(profile.get("id") or "").strip() or uuid.uuid4().hex[:8]
+        entry = {
+            "id": pid,
+            "name": name[:48],
+            "exe_path": exe_path,
+            "launch_args": str(profile.get("launch_args") or ""),
+            "working_dir": str(profile.get("working_dir") or ""),
+            "run_as_admin": bool(profile.get("run_as_admin", False)),
+        }
+        updated_list = []
+        replaced = False
+        for pr in profiles:
+            if str(pr.get("id") or "") == pid:
+                updated_list.append(entry)
+                replaced = True
+            else:
+                updated_list.append(pr)
+        if not replaced:
+            updated_list.append(entry)
+        upd = self._storage.update_game(game_id, {"launch_profiles": updated_list})
+        return {"ok": True, "profile": entry, "game": self._decorate_game(upd) if upd else None}
+
+    def delete_launch_profile(self, game_id: str, profile_id: str) -> dict[str, Any]:
+        game = self._storage.get_game(game_id)
+        if not game:
+            return {"ok": False, "error": "Game not found."}
+        profiles = [pr for pr in (game.get("launch_profiles") or []) if str(pr.get("id") or "") != str(profile_id)]
+        upd = self._storage.update_game(game_id, {"launch_profiles": profiles})
+        return {"ok": True, "game": self._decorate_game(upd) if upd else None}
 
     # ==========================================================
     # Cover Art
@@ -1819,3 +2077,9 @@ class LauncherAPI:
 
     def open_data_folder(self) -> dict[str, Any]:
         return self.open_in_explorer(str(DATA_DIR))
+
+    def open_app_log(self) -> dict[str, Any]:
+        log_path = LOGS_DIR / "app.log"
+        if log_path.is_file():
+            return self.open_in_explorer(str(log_path))
+        return self.open_in_explorer(str(LOGS_DIR))

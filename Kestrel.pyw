@@ -259,6 +259,7 @@ def main() -> None:
     try:
         webview.start(**start_kwargs)
     finally:
+        api.win_dispose_tray()
         server.shutdown()
 
 

@@ -1,5 +1,22 @@
 # Changelog
 
+## v1.1.2 — Persian (RTL), Can I Run It? + RT/PT Ratings, Tray, Launch Profiles & Big Picture
+
+### Added
+- **Persian (فارسی) & RTL support:** Added `ui/i18n.js` (275 translations + safe `MutationObserver` pass preserving code/paths/game names), comprehensive `html[dir="rtl"]` layout mirroring in `ui/styles.css`, Persian font stack (`Vazirmatn`/`IRANSans`/`Segoe UI`/`Tahoma`), and instant language switcher in **Settings → Interface Mode & Language**.
+- **Can I Run It? sidebar section:** Dedicated view combining detailed detected hardware specs, relative online hardware rating, **Ray Tracing & Path Tracing** capability ratings, and the installed + Steam online game performance estimator.
+- **Hidden Taskbar Tray & Close Prompt:** Native WinForms `NotifyIcon` tray icon with double-click restore, right-click menu (**Open** / **Exit**), and a close confirmation modal with **Remember my choice** (editable in Settings → **When Closing Window**).
+- **Per-Game Launch Profiles:** Create, edit, delete, and launch named profiles per game (custom exe, args, working directory, Run as Admin) with a quick selector beside **Play**.
+- **Playtime & Crash Watchdog:** Detects short non-zero exits (`<30s`, excluding user **Stop**) and opens a recovery modal with shortcuts to game folder, app log, OptiScaler & DLSS, saves/backups, and bug reporting.
+- **Controller / Big Picture Navigation:** Native Gamepad API navigation (`F11` or topbar button) with focus ring, larger cards/typography, and bottom controller hint bar.
+- **Bug Reports & Feedback:** Pre-filled GitHub Issue composer inside **Settings → About** with automatic Windows username path scrubbing.
+- **Achievement Date Sorting & Manual Distinction:** Sort trophies by Date Acquired (Newest/Oldest), Rarity, Earned, or Name; manually unlocked trophies render with a distinct amber dashed style and `Manual` pill.
+- **Detailed Hardware Specs:** Expanded GPU driver info, secondary GPUs, display resolution/Hz/monitors, CPU base clock, RAM availability, friendly Windows 10/11 build, and all fixed drives.
+
+### Changed & Cleaned Up
+- Added explicit experimental warning note for **FSR 4 on NVIDIA (RTX)** clarifying it typically produces worse image quality than native DLSS.
+- Renamed `Antigravity.pyw` → `Kestrel.pyw`, updated `Launch Kestrel.bat` to be portable, and removed legacy unused files.
+
 ## v1.0.1 — Crisp Hover Covers, GitHub Links & Bugfixes
 
 ### Fixed

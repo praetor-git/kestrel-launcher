@@ -45,6 +45,8 @@ class GameLauncher:
                     "started_at": info["started_at"],
                     "elapsed_sec": int(now - info["started_at"]),
                     "ram_mb": info.get("ram_mb", 0),
+                    "profile_id": info.get("profile_id", ""),
+                    "profile_name": info.get("profile_name", ""),
                 }
                 for gid, info in self._active.items()
             ]
@@ -53,19 +55,29 @@ class GameLauncher:
         with self._lock:
             return game_id in self._active
 
-    def launch(self, game_id: str) -> dict[str, Any]:
+    def launch(self, game_id: str, profile_id: str = "") -> dict[str, Any]:
         game = self.storage.get_game(game_id)
         if not game:
             return {"ok": False, "error": "Game not found."}
         if self.is_running(game_id):
             return {"ok": False, "error": f"{game['title']} is already running."}
 
-        exe = Path(game.get("exe_path", ""))
+        # Resolve optional per-game Launch Profile overrides
+        active_profile: dict[str, Any] | None = None
+        if profile_id:
+            for pr in (game.get("launch_profiles") or []):
+                if str(pr.get("id") or "") == str(profile_id):
+                    active_profile = pr
+                    break
+
+        profile_name = str(active_profile.get("name") or "") if active_profile else ""
+        exe_str = str((active_profile.get("exe_path") if active_profile else "") or game.get("exe_path") or "")
+        exe = Path(exe_str)
         if not exe.is_file():
             return {"ok": False, "error": f"Executable not found:\n{exe}"}
 
         settings = self.storage.get_settings()
-        work_dir = game.get("working_dir") or str(exe.parent)
+        work_dir = str((active_profile.get("working_dir") if active_profile else "") or game.get("working_dir") or exe.parent)
         if not Path(work_dir).is_dir():
             work_dir = str(exe.parent)
 
@@ -81,15 +93,19 @@ class GameLauncher:
                 pre_backup_name = bres.get("backup", {}).get("filename", "")
                 self._emit({"type": "toast", "level": "success", "message": f"Auto-backed up saves for {game['title']}"})
 
-        raw_args = (game.get("launch_args") or "").strip()
+        if active_profile is not None and active_profile.get("launch_args") is not None:
+            raw_args = str(active_profile.get("launch_args") or "").strip()
+        else:
+            raw_args = (game.get("launch_args") or "").strip()
         args_list = shlex.split(raw_args, posix=False) if raw_args else []
+        run_admin = bool(active_profile.get("run_as_admin")) if (active_profile is not None and "run_as_admin" in active_profile) else bool(game.get("run_as_admin"))
 
         started_at = time.time()
         pid = 0
         proc: subprocess.Popen[bytes] | None = None
 
         try:
-            if game.get("run_as_admin") and os.name == "nt":
+            if run_admin and os.name == "nt":
                 arg_str = " ".join(args_list)
                 ret = ctypes.windll.shell32.ShellExecuteW(None, "runas", str(exe), arg_str or None, work_dir, 1)
                 if ret <= 32:
@@ -123,9 +139,18 @@ class GameLauncher:
                 "started_at": started_at,
                 "ram_mb": 0,
                 "pre_backup": pre_backup_name,
+                "profile_id": profile_id if active_profile else "",
+                "profile_name": profile_name,
+                "stopped_by_user": False,
             }
 
-        self._emit({"type": "game_started", "game_id": game_id, "title": game["title"], "pid": pid})
+        self._emit({
+            "type": "game_started",
+            "game_id": game_id,
+            "title": game["title"],
+            "pid": pid,
+            "profile_name": profile_name,
+        })
 
         # Background monitor thread that follows child processes too (critical for UE bootstrappers!)
         t = threading.Thread(
@@ -134,7 +159,7 @@ class GameLauncher:
             daemon=True,
         )
         t.start()
-        return {"ok": True, "pid": pid, "pre_backup": pre_backup_name}
+        return {"ok": True, "pid": pid, "pre_backup": pre_backup_name, "profile_name": profile_name}
 
     def _find_game_pids(
         self,
@@ -250,6 +275,15 @@ class GameLauncher:
             if bres.get("ok") and not bres.get("skipped"):
                 post_backup_name = bres.get("backup", {}).get("filename", "")
 
+        with self._lock:
+            rt_end = self._active.get(game_id, {})
+            stopped_by_user = bool(rt_end.get("stopped_by_user", False))
+            profile_name = str(rt_end.get("profile_name") or "")
+
+        final_rc = exit_code if exit_code is not None else 0
+        # Crash Watchdog: short session (<30s) ending with non-zero exit code without user Stop
+        crashed = bool((not stopped_by_user) and final_rc != 0 and duration < 30)
+
         session = {
             "id": uuid.uuid4().hex[:10],
             "game_id": game_id,
@@ -257,10 +291,12 @@ class GameLauncher:
             "started_at": started_at,
             "ended_at": ended_at,
             "duration_sec": duration,
-            "exit_code": exit_code if exit_code is not None else 0,
+            "exit_code": final_rc,
+            "crashed": crashed,
+            "profile_name": profile_name,
             "backup_pre": pre_backup_name,
             "backup_post": post_backup_name,
-            "note": "",
+            "note": "Possible early crash" if crashed else "",
         }
         self.storage.add_session(session)
 
@@ -270,7 +306,12 @@ class GameLauncher:
         self._emit({
             "type": "game_exited",
             "game_id": game_id,
+            "title": game["title"] if game else "Unknown",
             "duration_sec": duration,
+            "exit_code": final_rc,
+            "crashed": crashed,
+            "profile_name": profile_name,
+            "pre_backup": pre_backup_name,
             "post_backup": post_backup_name,
             "session": session,
         })
@@ -278,6 +319,8 @@ class GameLauncher:
     def stop_game(self, game_id: str) -> dict[str, Any]:
         with self._lock:
             rt = self._active.get(game_id)
+            if rt:
+                rt["stopped_by_user"] = True
         if not rt:
             return {"ok": False, "error": "Game is not running."}
         procs = self._find_game_pids(rt.get("install_dir", ""), rt.get("exe_name", ""), rt.get("pid", 0))

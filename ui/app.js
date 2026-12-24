@@ -41,7 +41,7 @@
 
   const state = {
     api: null,
-    appVersion: "1.0.1",
+    appVersion: "1.1.2",
     repoSlug: "praetor-git/kestrel-launcher",
     repoUrl: "https://github.com/praetor-git/kestrel-launcher",
     settings: {},
@@ -61,6 +61,8 @@
     tierShowLabels: false,
     mediaFilter: "all", // all | image | video
     achFilter: "all", // all | platinum | gold | silver | bronze | unlocked | locked
+    achSort: "default", // default | date_desc | date_asc | rarity | unlocked | name
+    hwRating: null,
     trophyLevel: null,
     studioSubtab: "sr", // sr | fg_rr | install | swapper | raw
     swapperKind: "sr", // sr | fg | rr
@@ -439,6 +441,7 @@
     $("#btn-hist-back").innerHTML = icon("back");
     $("#btn-hist-fwd").innerHTML = icon("forward");
     if ($("#btn-autosort-genres")) $("#btn-autosort-genres").innerHTML = icon("sparkles");
+    if ($("#btn-big-picture")) $("#btn-big-picture").innerHTML = icon("gamepad");
     $("#cmd-search-ico").innerHTML = icon("search");
     $("#cmd-modal-ico").innerHTML = icon("search");
     $("#btn-theme-quick").innerHTML = icon("palette");
@@ -550,7 +553,7 @@
 
     $("#win-min").onclick = () => state.api.win_minimize();
     $("#win-max").onclick = () => toggleMaximize();
-    $("#win-close").onclick = () => state.api.win_close();
+    $("#win-close").onclick = () => handleCloseRequest();
 
     $("#btn-sidebar-toggle").onclick = () => {
       const sb = $("#sidebar");
@@ -569,6 +572,7 @@
     }
 
     $("#btn-theme-quick").onclick = (e) => { e.stopPropagation(); openThemePopover(e.currentTarget); };
+    if ($("#btn-big-picture")) $("#btn-big-picture").onclick = () => toggleBigPicture();
     $("#btn-cmd-palette").onclick = openCommandPalette;
     $$("#mode-switch button").forEach((btn) => {
       btn.onclick = () => {
@@ -637,6 +641,7 @@
         if (e.key === "ArrowRight") return stepLightbox(1);
         return;
       }
+      if (e.key === "F11") { e.preventDefault(); return toggleBigPicture(); }
       if (e.altKey && e.key === "ArrowLeft") { e.preventDefault(); return navBack(); }
       if (e.altKey && e.key === "ArrowRight") { e.preventDefault(); return navForward(); }
       if (e.altKey && e.key.toLowerCase() === "h") { e.preventDefault(); return goHomeLibrary(); }
@@ -702,7 +707,13 @@
       }
       refreshRunning();
       const extra = ev.post_backup ? " • Saves backed up!" : "";
-      toast(`Session ended (${fmtPlaytime(ev.duration_sec)})${extra}`, "info");
+      const profNote = ev.profile_name ? ` [${ev.profile_name}]` : "";
+      if (ev.crashed) {
+        toast(`Early exit detected (${ev.duration_sec}s, code ${ev.exit_code})`, "error", 6500);
+        openCrashWatchdogModal(ev);
+      } else {
+        toast(`Session ended${profNote} (${fmtPlaytime(ev.duration_sec)})${extra}`, "info");
+      }
       if (!patchGameCardInPlace(ev.game_id)) state.libraryDirty = true;
       if (state.selectedGameId === ev.game_id) renderDetail();
     }
@@ -1009,6 +1020,7 @@
     if (state.view === "rankings") return renderRankingsView(vp, tok);
     if (state.view === "backups") return renderBackupsView(vp, tok);
     if (state.view === "stats") return renderStatsView(vp, tok);
+    if (state.view === "perf") return renderPerfView(vp, tok);
     if (state.view === "vault") return renderVaultView(vp, tok);
     if (state.view === "settings") return renderSettingsView(vp, tok);
     return renderLibraryView(vp);
@@ -1336,7 +1348,7 @@
     bindCardTilt(host);
   }
 
-  async function togglePlayGame(gameId) {
+  async function togglePlayGame(gameId, profileId = "") {
     const g = getGame(gameId);
     if (!g) return;
     if (g.is_running) {
@@ -1344,7 +1356,7 @@
       if (!res.ok) toast(res.error || "Could not stop game.", "error");
       return;
     }
-    const res = await state.api.launch_game(gameId);
+    const res = await state.api.launch_game(gameId, profileId || "");
     if (!res.ok) toast(res.error || "Launch failed.", "error");
   }
 
@@ -2442,12 +2454,18 @@
         <div class="panel">
           <div class="panel-head">
             <div>
-              <h3 class="panel-title">${icon("sliders")} Interface Mode</h3>
-              <p class="panel-desc">Choose between a calm, streamlined launcher or the full modding &amp; tuning workstation.</p>
+              <h3 class="panel-title">${icon("sliders")} Interface Mode &amp; Language</h3>
+              <p class="panel-desc">Choose between a calm, streamlined launcher or the full modding &amp; tuning workstation, and switch English / فارسی (RTL).</p>
             </div>
-            <div class="mode-switch" id="set-mode-switch">
-              <button data-set-uimode="simple" class="${(s.ui_mode || "detailed") === "simple" ? "active" : ""}">Simple</button>
-              <button data-set-uimode="detailed" class="${(s.ui_mode || "detailed") !== "simple" ? "active" : ""}">Detailed</button>
+            <div class="row-inline" style="gap:10px">
+              <select id="set-lang" class="select" style="width:170px;height:30px;font-size:12px" data-no-i18n>
+                <option value="en" ${(s.language || "en") === "en" ? "selected" : ""}>English (LTR)</option>
+                <option value="fa" ${s.language === "fa" ? "selected" : ""}>فارسی (Persian — RTL)</option>
+              </select>
+              <div class="mode-switch" id="set-mode-switch">
+                <button data-set-uimode="simple" class="${(s.ui_mode || "detailed") === "simple" ? "active" : ""}">Simple</button>
+                <button data-set-uimode="detailed" class="${(s.ui_mode || "detailed") !== "simple" ? "active" : ""}">Detailed</button>
+              </div>
             </div>
           </div>
           <div class="field-grid">
@@ -2507,6 +2525,7 @@
                 <option value="rankings" ${s.startup_view === "rankings" ? "selected" : ""}>Tier List & Top 10</option>
                 <option value="backups" ${s.startup_view === "backups" ? "selected" : ""}>Backups & Saves</option>
                 <option value="stats" ${s.startup_view === "stats" ? "selected" : ""}>Stats & History</option>
+                <option value="perf" ${s.startup_view === "perf" ? "selected" : ""}>Can I Run It?</option>
               </select>
             </div>
           </div>
@@ -2532,6 +2551,13 @@
             <label class="switch"><input type="checkbox" id="set-restoreexit" ${s.restore_on_exit ? "checked" : ""} /><span class="switch-track"></span><span>Restore launcher when game exits</span></label>
             <div class="field"><label>Keep Last N Unpinned Backups</label><input id="set-ret" type="number" min="1" max="100" class="input" value="${s.backup_retention ?? 15}" /></div>
             <div class="field"><label>Break Reminder (minutes, 0 = off)</label><input id="set-break" type="number" min="0" max="480" class="input" value="${s.break_reminder_minutes ?? 0}" /></div>
+            <div class="field"><label>When Closing Window</label>
+              <select id="set-close-action" class="select">
+                <option value="ask" ${(s.close_action || "ask") === "ask" ? "selected" : ""}>Ask every time</option>
+                <option value="tray" ${s.close_action === "tray" ? "selected" : ""}>Minimize to hidden taskbar tray</option>
+                <option value="exit" ${s.close_action === "exit" ? "selected" : ""}>Exit completely</option>
+              </select>
+            </div>
           </div>
         </div>
 
@@ -2598,7 +2624,7 @@
             </div>
           </div>
           <div class="field-grid mt-2">
-            <label class="switch"><input type="checkbox" id="set-opti-fsr4" ${s.opti_default_fsr4_nvidia ? "checked" : ""} /><span class="switch-track"></span><span>Enable FSR 4 for NVIDIA by default</span></label>
+            <label class="switch"><input type="checkbox" id="set-opti-fsr4" ${s.opti_default_fsr4_nvidia ? "checked" : ""} /><span class="switch-track"></span><span>Enable FSR 4 for NVIDIA by default <span class="muted" style="font-size:10.5px">(Experimental)</span></span></label>
             <label class="switch"><input type="checkbox" id="set-opti-en-nr" ${s.opti_default_enable_nr !== false ? "checked" : ""} /><span class="switch-track"></span><span>Enable DLSS 5 NR by default</span></label>
             <label class="switch"><input type="checkbox" id="set-opti-fake" ${s.opti_default_include_fakenvapi !== false ? "checked" : ""} /><span class="switch-track"></span><span>Include FakeNVAPI by default</span></label>
             <label class="switch"><input type="checkbox" id="set-opti-dlaa" ${s.opti_default_safe_dlaa !== false ? "checked" : ""} /><span class="switch-track"></span><span>Auto-fix 1.0 → 1.01 DLAA ratio</span></label>
@@ -2607,6 +2633,7 @@
             <label class="switch"><input type="checkbox" id="set-dlss-latest" ${s.dlss_prefer_latest_vault !== false ? "checked" : ""} /><span class="switch-track"></span><span>Highlight newest version in Vault picker</span></label>
             <label class="switch"><input type="checkbox" id="set-dlss-rescan" ${s.dlss_auto_rescan_after_swap !== false ? "checked" : ""} /><span class="switch-track"></span><span>Auto-rescan versions after swap</span></label>
           </div>
+          <div class="notice notice-warn mt-2" style="font-size:11.5px">${icon("alert")}<div><strong>Note on FSR 4 for RTX cards:</strong> This bypass is <strong>experimental</strong> and typically delivers <strong>worse image quality</strong> (and sometimes lower performance/stability) than native DLSS on NVIDIA GPUs.</div></div>
         </div>
 
         <div class="panel">
@@ -2633,12 +2660,62 @@
         </div>
 
         <div class="panel">
-          <div class="panel-head"><h3 class="panel-title">${icon("cpu")} Detected System Hardware</h3><button class="btn btn-xs btn-ghost" id="btn-refresh-hw">${icon("refresh")} Re-detect</button></div>
-          <div class="field-grid">
-            <div><span class="muted">GPU</span><div><strong>${esc(hw.gpu?.name)}</strong> ${hw.gpu?.rtx_gen ? `<span class="pill pill-accent">${esc(hw.gpu.rtx_gen)}</span>` : ""}</div></div>
-            <div><span class="muted">VRAM</span><div><strong>${hw.gpu?.vram_gb || "?"} GB</strong> ${hw.gpu?.supports_native_fp8 ? `<span class="pill pill-success">Native FP8</span>` : ""}</div></div>
-            <div><span class="muted">CPU</span><div><strong>${esc(hw.cpu)}</strong> (${hw.cpu_cores}C / ${hw.cpu_threads}T)</div></div>
-            <div><span class="muted">Ultra+ Auto Tier</span><div><strong>${esc(hw.recommendation?.label)}</strong> · Pool ${hw.recommendation?.recommended_pool_mb} MB</div></div>
+          <div class="panel-head">
+            <div>
+              <h3 class="panel-title">${icon("cpu")} Detected System Hardware</h3>
+              <p class="panel-desc">Detailed specs used for Ultra+ presets, relative online rating, and approximate game performance estimates.</p>
+            </div>
+            <div class="row-inline">
+              <button class="btn btn-xs btn-secondary" id="btn-perf-est">${icon("chart")} Game Estimator</button>
+              <button class="btn btn-xs btn-primary" id="btn-rate-hw">${icon("sparkles")} Rate Hardware (Online)</button>
+              <button class="btn btn-xs btn-ghost" id="btn-refresh-hw">${icon("refresh")} Re-detect</button>
+            </div>
+          </div>
+          <div class="hw-detail-grid">
+            <div class="hw-spec-card">
+              <div class="hw-k">Graphics Card (GPU)</div>
+              <div class="hw-v">${esc(hw.gpu?.name)}</div>
+              <div class="hw-sub">
+                ${hw.gpu?.rtx_gen ? `<span class="pill pill-accent" style="font-size:10px;padding:1px 6px">${esc(hw.gpu.rtx_gen)}</span> ` : ""}
+                ${hw.gpu?.supports_native_fp8 ? `<span class="pill pill-success" style="font-size:10px;padding:1px 6px">Native FP8</span>` : ""}
+                ${hw.gpu?.driver_version ? `<div class="mt-1 mono">Driver ${esc(hw.gpu.driver_version)}${hw.gpu.driver_date ? ` (${esc(hw.gpu.driver_date)})` : ""}</div>` : ""}
+                ${(hw.gpu?.all_gpus || []).length > 1 ? `<div class="mt-1 muted">+${hw.gpu.all_gpus.length - 1} other adapter(s): ${esc(hw.gpu.all_gpus.filter((x) => x.name !== hw.gpu.name).map((x) => x.name).join(", "))}</div>` : ""}
+              </div>
+            </div>
+            <div class="hw-spec-card">
+              <div class="hw-k">Video Memory &amp; Display</div>
+              <div class="hw-v">${hw.gpu?.vram_gb || "?"} GB VRAM</div>
+              <div class="hw-sub">
+                ${hw.display?.resolution ? `Primary: <strong>${esc(hw.display.resolution)}</strong>${hw.display.refresh_hz ? ` @ ${hw.display.refresh_hz} Hz` : ""}` : "Display info unavailable"}
+                ${hw.display?.monitors > 1 ? ` · ${hw.display.monitors} monitors` : ""}
+              </div>
+            </div>
+            <div class="hw-spec-card">
+              <div class="hw-k">Processor (CPU)</div>
+              <div class="hw-v">${esc(hw.cpu)}</div>
+              <div class="hw-sub">${hw.cpu_cores} Cores / ${hw.cpu_threads} Threads${hw.cpu_max_ghz ? ` · ${hw.cpu_max_ghz} GHz base` : ""}</div>
+            </div>
+            <div class="hw-spec-card">
+              <div class="hw-k">Memory (RAM)</div>
+              <div class="hw-v">${hw.ram_gb} GB Total</div>
+              <div class="hw-sub">${hw.ram_available_gb != null ? `${hw.ram_available_gb} GB available (${hw.ram_used_pct}% used)` : ""}</div>
+            </div>
+            <div class="hw-spec-card">
+              <div class="hw-k">Operating System</div>
+              <div class="hw-v">${esc(hw.os)}</div>
+              <div class="hw-sub">Architecture: ${esc(hw.arch || "AMD64")}</div>
+            </div>
+            <div class="hw-spec-card">
+              <div class="hw-k">Storage &amp; Ultra+ Tier</div>
+              <div class="hw-v">${esc(hw.recommendation?.label)}</div>
+              <div class="hw-sub">
+                Pool ${hw.recommendation?.recommended_pool_mb} MB
+                ${(hw.drives || []).length ? `<div class="drive-mini-list">${hw.drives.slice(0, 4).map((d) => `<div class="drive-mini-row mono">${esc(d.mount)} ${d.free_gb} / ${d.total_gb} GB free (${d.fstype || "local"})</div>`).join("")}</div>` : ""}
+              </div>
+            </div>
+          </div>
+          <div id="hw-rating-slot">
+            ${state.hwRating ? renderHwRatingHtml(state.hwRating) : `<div class="notice notice-info mt-2" style="font-size:11.5px">${icon("info")}<div>Click <strong>Rate Hardware (Online)</strong> for a <strong>relative</strong> gaming tier rating (baseline 100 = RTX 3060 / Ryzen 5 5600 / 16 GB RAM), or open <strong>Game Estimator</strong> to guess how installed &amp; other titles will run.</div></div>`}
           </div>
         </div>
 
@@ -2693,7 +2770,9 @@
           <div class="about-links">
             <button class="btn btn-sm btn-secondary" id="btn-about-github">${icon("github")} GitHub Page</button>
             <button class="btn btn-sm btn-secondary" id="btn-about-releases">${icon("download")} Releases</button>
-            <button class="btn btn-sm btn-ghost" id="btn-about-issues">${icon("external")} Report an Issue</button>
+            <button class="btn btn-sm btn-primary" id="btn-about-bug">${icon("alert")} Report a Bug</button>
+            <button class="btn btn-sm btn-secondary" id="btn-about-feedback">${icon("sparkles")} Send Feedback</button>
+            <button class="btn btn-sm btn-ghost" id="btn-about-issues">${icon("external")} Issues</button>
             <span class="muted mono" style="font-size:11.5px;margin-left:auto">${esc(state.repoSlug)}</span>
           </div>
         </div>
@@ -2740,6 +2819,7 @@
     bindSave("#set-restoreexit", "restore_on_exit");
     bindSave("#set-ret", "backup_retention", "num");
     bindSave("#set-break", "break_reminder_minutes", "num");
+    bindSave("#set-close-action", "close_action", "str");
     bindSave("#set-autofetch", "auto_fetch_covers");
     bindSave("#set-autogenre", "auto_fetch_genres");
     bindSave("#set-proxy", "default_proxy_dll", "str");
@@ -2759,6 +2839,19 @@
     bindSave("#set-steamkey", "steam_api_key", "str");
 
     if ($("#btn-rerun-ob")) $("#btn-rerun-ob").onclick = () => openOnboardingWizard(true);
+    if ($("#set-lang")) $("#set-lang").onchange = async (e) => {
+      const lang = e.target.value === "fa" ? "fa" : "en";
+      state.settings.language = lang;
+      await state.api.update_settings({ language: lang });
+      if (lang === "fa") {
+        window.KESTREL_I18N?.setLanguage("fa");
+        renderSidebar();
+        renderSettingsView(vp, tok);
+        toast("زبان برنامه به فارسی تغییر یافت", "success", 2200);
+      } else {
+        window.location.reload();
+      }
+    };
     $$("[data-set-uimode]", vp).forEach((b) => {
       b.onclick = () => {
         applyUiMode(b.dataset.setUimode, true);
@@ -2810,7 +2903,25 @@
       };
     });
 
-    $("#btn-refresh-hw").onclick = async () => { state.hardware = await state.api.get_hardware(true); renderSidebar(); renderSettingsView(vp, tok); };
+    $("#btn-refresh-hw").onclick = async () => { state.hardware = await state.api.get_hardware(true); state.hwRating = null; renderSidebar(); renderSettingsView(vp, tok); };
+    if ($("#btn-rate-hw")) $("#btn-rate-hw").onclick = async () => {
+      const btn = $("#btn-rate-hw");
+      btn.disabled = true;
+      btn.innerHTML = `${icon("refresh")} Rating…`;
+      try {
+        const res = await state.api.rate_hardware(true);
+        if (tok !== state.mainToken) return;
+        state.hwRating = res;
+        const slot = $("#hw-rating-slot");
+        if (slot) slot.innerHTML = renderHwRatingHtml(res);
+        toast(`Rated ${res.overall?.grade} (relative score ${res.overall?.score})`, "success", 2800);
+      } catch (e) {
+        toast("Could not rate hardware.", "error");
+      } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = `${icon("sparkles")} Rate Hardware (Online)`; }
+      }
+    };
+    if ($("#btn-perf-est")) $("#btn-perf-est").onclick = () => { state.view = "perf"; renderSidebar(); renderMain(); };
     bindSave("#set-upd-ch", "update_channel", "str");
     bindSave("#set-upd-repo", "update_github_repo", "str");
     bindSave("#set-upd-url", "update_manifest_url", "str");
@@ -2823,6 +2934,8 @@
     };
     if ($("#btn-about-github")) $("#btn-about-github").onclick = () => state.api.open_url(state.repoUrl);
     if ($("#btn-about-releases")) $("#btn-about-releases").onclick = () => state.api.open_url(`${state.repoUrl}/releases`);
+    if ($("#btn-about-bug")) $("#btn-about-bug").onclick = () => openBugReportModal("bug");
+    if ($("#btn-about-feedback")) $("#btn-about-feedback").onclick = () => openBugReportModal("feedback");
     if ($("#btn-about-issues")) $("#btn-about-issues").onclick = () => state.api.open_url(`${state.repoUrl}/issues`);
     if ($("#btn-check-upd")) $("#btn-check-upd").onclick = async () => {
       const box = $("#upd-status-box");
@@ -2947,6 +3060,12 @@
             </div>
           </div>
           <div class="detail-actions">
+            ${!g.is_running && (g.launch_profiles || []).length ? `
+              <select id="d-profile-sel" class="select" style="width:155px;height:36px;font-size:12px" title="Choose Launch Profile">
+                <option value="">Default Profile</option>
+                ${(g.launch_profiles || []).map((pr) => `<option value="${esc(pr.id)}">${esc(pr.name)}</option>`).join("")}
+              </select>
+            ` : ""}
             <button class="btn ${g.is_running ? "btn-danger" : "btn-play"}" id="d-play">${icon(g.is_running ? "stop" : "play")} ${g.is_running ? "Stop" : "Play"}</button>
             <button class="btn btn-secondary" id="d-mods">${icon("mods")} Mods</button>
             <button class="btn btn-ghost btn-sm" id="d-fav" title="Favorite">${icon(g.favorite ? "heartFill" : "heart")}</button>
@@ -2965,7 +3084,7 @@
 
     $("#detail-back").onclick = navBack;
     $("#detail-edit-cover").onclick = () => openCoverPickerModal(g);
-    $("#d-play").onclick = () => togglePlayGame(g.id);
+    $("#d-play").onclick = () => togglePlayGame(g.id, $("#d-profile-sel") ? $("#d-profile-sel").value : "");
     $("#d-mods").onclick = () => openMods(g.id);
     $("#d-fav").onclick = async () => {
       const r = await state.api.update_game(g.id, { favorite: !g.favorite });
@@ -3195,6 +3314,7 @@
             <button class="btn btn-sm btn-secondary" id="ov-open-bin">${icon("folder")} Binaries Folder</button>
             <button class="btn btn-sm btn-secondary" id="ov-cover">${icon("image")} Cover Art Picker</button>
             <button class="btn btn-sm btn-secondary" id="ov-fetch-genres">${icon("sparkles")} Fetch Genres</button>
+            <button class="btn btn-sm btn-secondary" id="ov-perf-est">${icon("chart")} Can I Run It?</button>
             <button class="btn btn-sm btn-secondary" id="ov-shortcut">${icon("shortcut")} Desktop Shortcut</button>
           </div>
           ${(g.developer || g.description || (g.genres || []).length) ? `
@@ -3212,8 +3332,34 @@
         </div>
       </div>
       <div class="panel mt-2">
+        <div class="panel-head">
+          <div>
+            <h3 class="panel-title">${icon("rocket")} Launch Profiles (${(g.launch_profiles || []).length})</h3>
+            <p class="panel-desc">Save alternate executables, launch flags, or admin modes (e.g. Couch 4K HDR vs Desk 1440p).</p>
+          </div>
+          <button class="btn btn-xs btn-primary" id="ov-add-profile">${icon("plus")} New Profile</button>
+        </div>
+        ${(g.launch_profiles || []).length ? `
+          <div class="profile-list">
+            ${(g.launch_profiles || []).map((pr) => `
+              <div class="profile-row">
+                <div class="profile-row-info">
+                  <strong>${esc(pr.name)} ${pr.run_as_admin ? `<span class="pill" style="font-size:9.5px;padding:1px 5px">Admin</span>` : ""}</strong>
+                  <span class="mono">${esc(pr.exe_path || g.exe_path)}${pr.launch_args ? ` · ${esc(pr.launch_args)}` : ""}</span>
+                </div>
+                <div class="row-inline" style="gap:5px">
+                  <button class="btn btn-xs btn-play" data-pr-play="${esc(pr.id)}">${icon("play")} Launch</button>
+                  <button class="btn btn-xs btn-secondary" data-pr-edit="${esc(pr.id)}">Edit</button>
+                  <button class="btn btn-xs btn-ghost" data-pr-del="${esc(pr.id)}">${icon("trash")}</button>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        ` : `<p class="muted" style="font-size:12px">No custom profiles yet — click <strong>New Profile</strong> to add one.</p>`}
+      </div>
+      <div class="panel mt-2">
         <div class="panel-head"><h3 class="panel-title">${icon("clock")} Play History</h3></div>
-        ${history.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>Started</th><th>Duration</th><th>Exit Code</th><th>Backups</th></tr></thead><tbody>${history.map((s) => `<tr><td>${fmtDate(s.started_at)}</td><td><strong>${fmtPlaytime(s.duration_sec)}</strong></td><td class="mono muted">${s.exit_code ?? 0}</td><td>${s.backup_pre ? `<span class="pill">Pre</span> ` : ""}${s.backup_post ? `<span class="pill pill-success">Post</span>` : (!s.backup_pre ? "—" : "")}</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">No sessions recorded yet. Hit Play to start tracking!</p>`}
+        ${history.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>Started</th><th>Duration</th><th>Profile</th><th>Exit Code</th><th>Backups</th></tr></thead><tbody>${history.map((s) => `<tr><td>${fmtDate(s.started_at)}</td><td><strong>${fmtPlaytime(s.duration_sec)}</strong></td><td>${s.profile_name ? `<span class="pill">${esc(s.profile_name)}</span>` : `<span class="muted">Default</span>`}</td><td class="mono muted">${s.exit_code ?? 0}${s.crashed ? ` <span class="pill pill-danger" style="font-size:9.5px">Crash?</span>` : ""}</td><td>${s.backup_pre ? `<span class="pill">Pre</span> ` : ""}${s.backup_post ? `<span class="pill pill-success">Post</span>` : (!s.backup_pre ? "—" : "")}</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">No sessions recorded yet. Hit Play to start tracking!</p>`}
       </div>
     `;
     if ($("#ov-switch-detailed")) $("#ov-switch-detailed").onclick = () => applyUiMode("detailed", true);
@@ -3243,6 +3389,26 @@
       }
     };
     $("#ov-shortcut").onclick = async () => { const r = await state.api.create_desktop_shortcut(g.id); toast(r.ok ? "Created Desktop shortcut!" : r.error, r.ok ? "success" : "error"); };
+    if ($("#ov-perf-est")) $("#ov-perf-est").onclick = () => openPerfEstimatorModal(g);
+    if ($("#ov-add-profile")) $("#ov-add-profile").onclick = () => openLaunchProfileModal(g, null, () => { renderDetailHeader(); renderTabOverview(getGame(g.id), body, guard); });
+    $$("[data-pr-play]", body).forEach((b) => { b.onclick = () => togglePlayGame(g.id, b.dataset.prPlay); });
+    $$("[data-pr-edit]", body).forEach((b) => {
+      b.onclick = () => {
+        const pr = (g.launch_profiles || []).find((x) => x.id === b.dataset.prEdit);
+        if (pr) openLaunchProfileModal(g, pr, () => { renderDetailHeader(); renderTabOverview(getGame(g.id), body, guard); });
+      };
+    });
+    $$("[data-pr-del]", body).forEach((b) => {
+      b.onclick = async () => {
+        const r = await state.api.delete_launch_profile(g.id, b.dataset.prDel);
+        if (r.ok && r.game) {
+          upsertGame(r.game);
+          renderDetailHeader();
+          renderTabOverview(r.game, body, guard);
+          toast("Profile removed", "info");
+        }
+      };
+    });
     $("#ov-delete").onclick = async () => { await state.api.delete_game(g.id); state.games = state.games.filter((x) => x.id !== g.id); closeDetail(); toast(`Removed ${g.title}.`, "info"); };
     $$("[data-tcol]", body).forEach((btn) => { btn.onclick = async () => { const col = btn.dataset.tcol; const cur = new Set(g.collections || []); if (cur.has(col)) cur.delete(col); else cur.add(col); const r = await state.api.update_game(g.id, { collections: Array.from(cur) }); if (r.ok) { upsertGame(r.game); renderSidebar(); renderTabOverview(r.game, body); } }; });
   }
@@ -3319,13 +3485,32 @@
     const data = await state.api.get_achievements(g.id);
     if (!guard()) return;
     const f = state.achFilter || "all";
+    const sortBy = state.achSort || "default";
     const items = data.items || [];
     const filtered = items.filter((it) => {
       if (f === "unlocked") return it.unlocked;
       if (f === "locked") return !it.unlocked;
+      if (f === "manual") return it.unlocked && (it.is_manual || it.unlock_source === "Manual");
       if (f === "gold" || f === "silver" || f === "bronze") return it.grade === f;
       return true;
     });
+    if (sortBy === "date_desc") {
+      filtered.sort((a, b) => (b.unlocked_at || 0) - (a.unlocked_at || 0) || (b.unlocked ? 1 : 0) - (a.unlocked ? 1 : 0));
+    } else if (sortBy === "date_asc") {
+      filtered.sort((a, b) => {
+        const ua = a.unlocked_at || 0, ub = b.unlocked_at || 0;
+        if (ua && ub) return ua - ub;
+        if (ua) return -1;
+        if (ub) return 1;
+        return 0;
+      });
+    } else if (sortBy === "rarity") {
+      filtered.sort((a, b) => (a.global_percent ?? 999) - (b.global_percent ?? 999));
+    } else if (sortBy === "unlocked") {
+      filtered.sort((a, b) => (b.unlocked ? 1 : 0) - (a.unlocked ? 1 : 0) || (b.unlocked_at || 0) - (a.unlocked_at || 0));
+    } else if (sortBy === "name") {
+      filtered.sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+    }
     const ec = data.earned_counts || { platinum: 0, gold: 0, silver: 0, bronze: 0 };
     const tc = data.total_counts || { platinum: 0, gold: 0, silver: 0, bronze: 0 };
     const plat = data.platinum;
@@ -3374,17 +3559,30 @@
         ${data.local_sources?.length ? `<div class="notice notice-ok mt-2">${icon("check")}<div>Detected local unlock file(s): ${data.local_sources.map((s) => `<code class="mono">${esc(s)}</code>`).join(" · ")}</div></div>` : `<div class="notice notice-info mt-2">${icon("info")}<div>Reads <code>achievements.json</code> / <code>achievements.ini</code> from CODEX, RUNE, Goldberg/GSE, FLT, TENOKE &amp; SmartSteamEmu automatically. Click any trophy to mark it earned (unlocks Platinum automatically at 100%).</div></div>`}
 
         ${items.length ? `
-          <div class="filter-chips mt-2">
-            <button class="filter-chip ${f === "all" ? "active" : ""}" data-af="all">All (${items.length})</button>
-            <button class="filter-chip ${f === "gold" ? "active" : ""}" data-af="gold">Gold (${items.filter((x) => x.grade === "gold").length})</button>
-            <button class="filter-chip ${f === "silver" ? "active" : ""}" data-af="silver">Silver (${items.filter((x) => x.grade === "silver").length})</button>
-            <button class="filter-chip ${f === "bronze" ? "active" : ""}" data-af="bronze">Bronze (${items.filter((x) => x.grade === "bronze").length})</button>
-            <button class="filter-chip ${f === "unlocked" ? "active" : ""}" data-af="unlocked">Earned (${items.filter((x) => x.unlocked).length})</button>
-            <button class="filter-chip ${f === "locked" ? "active" : ""}" data-af="locked">Unearned (${items.filter((x) => !x.unlocked).length})</button>
+          <div class="ach-controls-bar mt-2">
+            <div class="filter-chips" style="margin-bottom:0">
+              <button class="filter-chip ${f === "all" ? "active" : ""}" data-af="all">All (${items.length})</button>
+              <button class="filter-chip ${f === "gold" ? "active" : ""}" data-af="gold">Gold (${items.filter((x) => x.grade === "gold").length})</button>
+              <button class="filter-chip ${f === "silver" ? "active" : ""}" data-af="silver">Silver (${items.filter((x) => x.grade === "silver").length})</button>
+              <button class="filter-chip ${f === "bronze" ? "active" : ""}" data-af="bronze">Bronze (${items.filter((x) => x.grade === "bronze").length})</button>
+              <button class="filter-chip ${f === "unlocked" ? "active" : ""}" data-af="unlocked">Earned (${items.filter((x) => x.unlocked).length})</button>
+              <button class="filter-chip ${f === "manual" ? "active" : ""}" data-af="manual">Manual (${items.filter((x) => x.unlocked && (x.is_manual || x.unlock_source === "Manual")).length})</button>
+              <button class="filter-chip ${f === "locked" ? "active" : ""}" data-af="locked">Unearned (${items.filter((x) => !x.unlocked).length})</button>
+            </div>
+            <select id="ach-sort" class="select" style="width:205px;height:30px;font-size:12px">
+              <option value="default" ${sortBy === "default" ? "selected" : ""}>Sort: Default Order</option>
+              <option value="date_desc" ${sortBy === "date_desc" ? "selected" : ""}>Sort: Date Acquired (Newest)</option>
+              <option value="date_asc" ${sortBy === "date_asc" ? "selected" : ""}>Sort: Date Acquired (Oldest)</option>
+              <option value="rarity" ${sortBy === "rarity" ? "selected" : ""}>Sort: Rarity (Rarest First)</option>
+              <option value="unlocked" ${sortBy === "unlocked" ? "selected" : ""}>Sort: Earned First</option>
+              <option value="name" ${sortBy === "name" ? "selected" : ""}>Sort: Name (A–Z)</option>
+            </select>
           </div>
           <div class="ach-grid mt-2">
-            ${filtered.map((a) => `
-              <div class="ach-card clickable grade-${a.grade} ${a.unlocked ? "unlocked" : ""}" data-achtog="${esc(a.id)}" data-achun="${a.unlocked ? "1" : "0"}" title="Click to toggle earned state">
+            ${filtered.map((a) => {
+              const isManual = !!(a.unlocked && (a.is_manual || a.unlock_source === "Manual"));
+              return `
+              <div class="ach-card clickable grade-${a.grade} ${a.unlocked ? "unlocked" : ""} ${isManual ? "is-manual" : ""}" data-achtog="${esc(a.id)}" data-achun="${a.unlocked ? "1" : "0"}" title="${isManual ? "Manually unlocked — click to undo" : "Click to toggle earned state"}">
                 ${a.icon ? `<img class="ach-icon-img" src="${esc(a.icon)}" loading="lazy" alt="" onerror="this.style.display='none'" />` : `<div class="ach-ico">${trophyIcon(a.grade)}</div>`}
                 <div class="ach-info" style="min-width:0;flex:1">
                   <div class="row-inline" style="justify-content:space-between;flex-wrap:nowrap;gap:4px">
@@ -3395,11 +3593,15 @@
                   <div class="ach-meta-row">
                     <span class="grade-badge ${a.grade}">${esc(a.grade)} · +${a.points}</span>
                     ${a.global_percent !== null && a.global_percent !== undefined ? `<span class="ach-rarity">${esc(a.rarity_label)} ${Number(a.global_percent).toFixed(1)}%</span>` : ""}
-                    ${a.unlock_source ? `<span class="pill pill-success" style="font-size:10px;padding:1px 6px">${esc(a.unlock_source)}</span>` : ""}
+                    ${isManual
+                      ? `<span class="ach-manual-pill" title="Unlocked manually in Kestrel">Manual</span>`
+                      : (a.unlock_source ? `<span class="pill pill-success" style="font-size:10px;padding:1px 6px">${esc(a.unlock_source)}</span>` : "")}
                   </div>
+                  ${a.unlocked && a.unlocked_at ? `<span class="ach-date">${isManual ? "Marked" : "Earned"} ${fmtDate(a.unlocked_at)}</span>` : ""}
                 </div>
               </div>
-            `).join("")}
+            `;
+            }).join("")}
           </div>
         ` : ""}
       </div>
@@ -3424,12 +3626,13 @@
         ${(data.custom || []).length ? `
           <div class="ach-grid">
             ${data.custom.map((a) => `
-              <div class="ach-card clickable grade-${a.grade} ${a.unlocked ? "unlocked" : ""}" style="justify-content:space-between">
+              <div class="ach-card clickable grade-${a.grade} ${a.unlocked ? "unlocked is-manual" : ""}" style="justify-content:space-between">
                 <div class="row-inline" style="flex:1;min-width:0" data-cachtog="${esc(a.id)}">
                   <div class="ach-ico">${trophyIcon(a.grade)}</div>
                   <div class="ach-info" style="min-width:0">
                     <strong>${esc(a.name)} ${a.unlocked ? "✓" : ""}</strong>
                     <span>${esc(a.description || `${a.grade} · +${a.points} pts`)}</span>
+                    ${a.unlocked ? `<div class="ach-meta-row"><span class="ach-manual-pill">Manual</span>${a.unlocked_at ? `<span class="ach-date" style="margin:0">${fmtDate(a.unlocked_at)}</span>` : ""}</div>` : ""}
                   </div>
                 </div>
                 <button class="btn btn-xs btn-ghost" data-cachdel="${esc(a.id)}">${icon("trash")}</button>
@@ -3479,6 +3682,7 @@
       }
     };
     $$("[data-af]", body).forEach((b) => { b.onclick = () => { state.achFilter = b.dataset.af; renderTabAchievements(g, body, guard); }; });
+    if ($("#ach-sort")) $("#ach-sort").onchange = (e) => { state.achSort = e.target.value; renderTabAchievements(g, body, guard); };
     $$("[data-achtog]", body).forEach((el) => {
       el.onclick = async () => {
         const r = await state.api.toggle_achievement(g.id, el.dataset.achtog, el.dataset.achun === "1");
@@ -3693,6 +3897,7 @@
               </div>
               <label class="switch" style="padding-bottom:6px"><input type="checkbox" id="st-fsr4-nl" ${draft.fsr4_nonlinear ? "checked" : ""} /><span class="switch-track"></span><span>Non-Linear sRGB Input (Fix HUD/Cutscenes)</span></label>
             </div>
+            <div class="notice notice-warn mt-2" style="font-size:11.5px">${icon("alert")}<div><strong>Experimental — Worse quality than DLSS:</strong> Enabling FSR 4 on NVIDIA RTX cards uses an unofficial bypass. Expect <strong>lower image quality</strong> (more shimmering/artifacts), possible instability, and potentially lower performance compared to native DLSS.</div></div>
             <p class="muted" style="font-size:11px;margin:8px 0 0">Place your FSR 4 INT8 <code>amd_fidelityfx_upscaler_dx12.dll</code> beside the game executable and select DLSS or FSR 2/3 in-game.</p>
           </div>
 
@@ -4462,13 +4667,735 @@
     renderStep();
   }
 
+  // ================= v1.1: HARDWARE RATING, GAME ESTIMATOR & BUG REPORTS =================
+  function renderHwRatingHtml(res) {
+    if (!res || !res.ok) return "";
+    const barW = (sc) => Math.max(4, Math.min(100, Math.round((Number(sc || 0) / 300) * 100)));
+    const spec = res.online_specs;
+    return `
+      <div class="hw-rating-box">
+        <div class="row-inline" style="gap:14px;align-items:center;justify-content:space-between">
+          <div class="row-inline" style="gap:12px;align-items:center;flex:1;min-width:220px">
+            <div class="hw-grade-badge">${esc(res.overall?.grade || "B")}</div>
+            <div>
+              <div class="row-inline" style="gap:6px">
+                <strong style="font-size:14.5px">${esc(res.overall?.label || "")}</strong>
+                <span class="pill pill-accent mono">${res.overall?.score} pts (Relative)</span>
+                <span class="pill">${esc(res.overall?.percentile || "")}</span>
+              </div>
+              <div class="dim" style="font-size:11.5px;margin-top:2px">Sweet spot: <strong>${esc(res.sweet_spot || "")}</strong> · Source: ${esc(res.source || "")}</div>
+            </div>
+          </div>
+        </div>
+        <div class="mt-2">
+          <div class="hw-score-row"><strong>GPU (Raster)</strong><div class="hw-bar"><div class="hw-bar-fill" style="width:${barW(res.gpu?.score)}%"></div></div><span class="mono muted">${res.gpu?.grade} · ${res.gpu?.score}</span></div>
+          ${res.rt ? `<div class="hw-score-row" title="${esc(res.rt.note || "")}"><strong>Ray Tracing</strong><div class="hw-bar"><div class="hw-bar-fill" style="width:${barW(res.rt.score)}%;background:linear-gradient(90deg,var(--accent),#38bdf8)"></div></div><span class="mono muted">${res.rt.grade} · ${res.rt.score}</span></div>` : ""}
+          ${res.pt ? `<div class="hw-score-row" title="${esc(res.pt.note || "")}"><strong>Path Tracing</strong><div class="hw-bar"><div class="hw-bar-fill" style="width:${barW(res.pt.score)}%;background:linear-gradient(90deg,#a855f7,var(--accent))"></div></div><span class="mono muted">${res.pt.grade} · ${res.pt.score}</span></div>` : ""}
+          <div class="hw-score-row"><strong>CPU</strong><div class="hw-bar"><div class="hw-bar-fill" style="width:${barW(res.cpu?.score)}%"></div></div><span class="mono muted">${res.cpu?.grade} · ${res.cpu?.score}</span></div>
+          <div class="hw-score-row"><strong>RAM</strong><div class="hw-bar"><div class="hw-bar-fill" style="width:${barW(res.ram?.score)}%"></div></div><span class="mono muted">${res.ram?.grade} · ${res.ram?.gb} GB</span></div>
+        </div>
+        ${(res.rt || res.pt) ? `
+          <div class="mt-2 dim" style="font-size:11px">
+            ${res.rt ? `<strong>Ray Tracing:</strong> ${esc(res.rt.label)} (${esc(res.rt.note)})` : ""}
+            ${res.pt ? `<br/><strong>Path Tracing:</strong> ${esc(res.pt.label)} (${esc(res.pt.note)})` : ""}
+          </div>
+        ` : ""}
+        ${spec ? `
+          <div class="mt-2 muted" style="font-size:11px">
+            Online GPU DB match: <strong>${esc(spec.matched_name)}</strong>
+            ${spec.architecture ? ` · ${esc(spec.architecture)}` : ""}
+            ${spec.release_year ? ` (${esc(spec.release_year)})` : ""}
+            ${spec.fp32_tflops ? ` · ${spec.fp32_tflops} TFLOPS FP32` : ""}
+            ${spec.bandwidth_gbps ? ` · ${spec.bandwidth_gbps} GB/s` : ""}
+            ${spec.cores ? ` · ${spec.cores} cores` : ""}
+          </div>
+        ` : ""}
+        <p class="muted" style="font-size:10.5px;margin:8px 0 0">${esc(res.note || "")} (${esc(res.baseline_label || "")})</p>
+      </div>
+    `;
+  }
+
+  function renderPerfResultHtml(r) {
+    if (!r || !r.ok) {
+      return `<div class="notice notice-warn mt-2">${icon("alert")}<div>${esc(r?.error || "Could not estimate performance.")}</div></div>`;
+    }
+    const badgeCls = r.badge === "danger" ? "pill-danger" : r.badge === "warn" ? "pill-warn" : r.badge === "accent" ? "pill-accent" : "pill-success";
+    const req = r.requirements || {};
+    const est = r.estimates || {};
+    return `
+      <div class="hw-rating-box">
+        <div class="row-inline" style="justify-content:space-between;align-items:flex-start;gap:12px">
+          <div style="flex:1;min-width:200px">
+            <div class="row-inline" style="gap:6px">
+              <strong style="font-size:15px">${esc(r.title)}</strong>
+              ${r.installed ? `<span class="pill">Installed</span>` : `<span class="pill pill-accent">Online Lookup</span>`}
+              <span class="pill ${badgeCls}">${esc(r.verdict)}</span>
+            </div>
+            <div class="dim" style="font-size:11.5px;margin-top:3px">
+              Target preset: <strong>${esc(r.preset)}</strong> · ${esc(r.source)}
+              ${r.release_year ? ` · ${r.release_year}` : ""}
+            </div>
+          </div>
+          <div style="text-align:right">
+            <div class="mono" style="font-size:13px;font-weight:700">${r.pct_of_recommended}% of Rec.</div>
+            <div class="muted mono" style="font-size:11px">${r.pct_of_minimum}% of Min.</div>
+          </div>
+        </div>
+        <div class="perf-fps-grid">
+          <div class="perf-fps-cell"><div class="pf-res">1080p High</div><div class="pf-val">${esc(est["1080p_high"] || "?")}</div></div>
+          <div class="perf-fps-cell"><div class="pf-res">1440p High</div><div class="pf-val">${esc(est["1440p_high"] || "?")}</div></div>
+          <div class="perf-fps-cell"><div class="pf-res">1440p Upscaled</div><div class="pf-val">${esc(est["1440p_upscaled"] || "?")}</div></div>
+          <div class="perf-fps-cell"><div class="pf-res">4K High</div><div class="pf-val">${esc(est["4k_high"] || "?")}</div></div>
+          <div class="perf-fps-cell"><div class="pf-res">4K Upscaled</div><div class="pf-val">${esc(est["4k_upscaled"] || "?")}</div></div>
+        </div>
+        <div class="mt-2" style="font-size:11.5px">
+          <strong>Bottleneck / Headroom:</strong> ${(r.bottlenecks || []).map((b) => esc(b)).join(" · ")}
+        </div>
+        ${(req.min_gpu || req.rec_gpu || req.min_ram_gb || req.rec_ram_gb) ? `
+          <div class="field-grid mt-2" style="font-size:11px">
+            <div><span class="muted">Minimum (Steam)</span><div class="dim">${esc(req.min_gpu || "—")}${req.min_ram_gb ? ` · ${req.min_ram_gb} GB RAM` : ""}${req.min_storage_gb ? ` · ${req.min_storage_gb} GB disk` : ""}</div></div>
+            <div><span class="muted">Recommended (Steam)</span><div class="dim">${esc(req.rec_gpu || "—")}${req.rec_ram_gb ? ` · ${req.rec_ram_gb} GB RAM` : ""}${req.rec_storage_gb ? ` · ${req.rec_storage_gb} GB disk` : ""}</div></div>
+          </div>
+        ` : ""}
+        <p class="muted" style="font-size:10.5px;margin:8px 0 0">${esc(r.note || "")}</p>
+      </div>
+    `;
+  }
+
+  function openPerfEstimatorModal(presetGame = null) {
+    const installedOpts = [...state.games].sort((a, b) => a.title.localeCompare(b.title));
+    openModal(`
+      <div class="panel-head">
+        <div>
+          <h3 class="panel-title">${icon("chart")} Approximate Game Performance Estimator</h3>
+          <p class="panel-desc">Guess roughly how installed games or any other title may run on your detected hardware (relative estimate).</p>
+        </div>
+        <button class="tb-icon-btn" onclick="window.__closeModal()">${icon("close")}</button>
+      </div>
+      <div class="field-grid">
+        <div class="field"><label>Installed Game</label>
+          <select id="pe-installed" class="select">
+            <option value="">— Select from library —</option>
+            ${installedOpts.map((g) => `<option value="${esc(g.id)}" ${presetGame && presetGame.id === g.id ? "selected" : ""}>${esc(g.title)}</option>`).join("")}
+          </select>
+        </div>
+        <div class="field"><label>Or Search Any Other Title (Steam)</label>
+          <div class="row-inline" style="flex-wrap:nowrap">
+            <input id="pe-query" class="input" placeholder="e.g. Cyberpunk 2077, Elden Ring, Black Myth…" value="${esc(presetGame ? presetGame.title : "")}" />
+            <button class="btn btn-sm btn-secondary" id="pe-search-btn">${icon("search")} Search</button>
+          </div>
+        </div>
+      </div>
+      <div class="row-inline mt-2" style="justify-content:space-between">
+        <span class="muted" style="font-size:11px">Upscaled estimates approximate DLSS/FSR/XeSS Quality mode.</span>
+        <button class="btn btn-sm btn-primary" id="pe-run-btn">${icon("sparkles")} Estimate Performance</button>
+      </div>
+      <div id="pe-search-list"></div>
+      <div id="pe-result" class="mt-2"></div>
+    `);
+
+    const runEst = async (gameId = "", title = "", appid = "") => {
+      const box = $("#pe-result");
+      if (box) box.innerHTML = `<div class="muted mt-2">Checking requirements &amp; estimating…</div>`;
+      const res = await state.api.estimate_game_perf(gameId, title, appid, false);
+      if (box) box.innerHTML = renderPerfResultHtml(res);
+    };
+
+    const doSearch = async () => {
+      const q = $("#pe-query").value.trim();
+      const listEl = $("#pe-search-list");
+      if (q.length < 2) { toast("Enter at least 2 characters to search.", "info"); return; }
+      listEl.innerHTML = `<div class="muted mt-1" style="font-size:11.5px">Searching Steam Store…</div>`;
+      const items = await state.api.search_perf_titles(q);
+      if (!items.length) {
+        listEl.innerHTML = `<div class="muted mt-1" style="font-size:11.5px">No matching titles found online. You can still click Estimate Performance for a generic guess.</div>`;
+        return;
+      }
+      listEl.innerHTML = `<div class="perf-search-results">${items.map((it) => `
+        <button type="button" class="perf-search-item" data-pe-aid="${esc(it.appid)}" data-pe-name="${esc(it.name)}">
+          ${it.tiny_image ? `<img src="${esc(it.tiny_image)}" alt="" />` : ""}
+          <span style="font-size:12.5px;font-weight:600;flex:1">${esc(it.name)}</span>
+          <span class="muted mono" style="font-size:10.5px">AppID ${esc(it.appid)}</span>
+        </button>
+      `).join("")}</div>`;
+      $$("[data-pe-aid]", listEl).forEach((b) => {
+        b.onclick = () => {
+          $("#pe-installed").value = "";
+          $("#pe-query").value = b.dataset.peName;
+          listEl.innerHTML = "";
+          runEst("", b.dataset.peName, b.dataset.peAid);
+        };
+      });
+    };
+
+    $("#pe-search-btn").onclick = doSearch;
+    $("#pe-query").onkeydown = (e) => { if (e.key === "Enter") doSearch(); };
+    $("#pe-installed").onchange = () => {
+      const gid = $("#pe-installed").value;
+      const gm = getGame(gid);
+      if (gm) {
+        $("#pe-query").value = gm.title;
+        $("#pe-search-list").innerHTML = "";
+        runEst(gm.id, gm.title, gm.steam_appid || "");
+      }
+    };
+    $("#pe-run-btn").onclick = () => {
+      const gid = $("#pe-installed").value;
+      const q = $("#pe-query").value.trim();
+      if (gid) {
+        const gm = getGame(gid);
+        runEst(gid, gm?.title || q, gm?.steam_appid || "");
+      } else {
+        runEst("", q, "");
+      }
+    };
+
+    if (presetGame) {
+      runEst(presetGame.id, presetGame.title, presetGame.steam_appid || "");
+    }
+  }
+
+  function openBugReportModal(defaultKind = "bug") {
+    let kind = defaultKind === "feedback" ? "feedback" : "bug";
+    openModal(`
+      <div class="panel-head">
+        <div>
+          <h3 class="panel-title">${icon(kind === "bug" ? "alert" : "sparkles")} Bug Report &amp; Feedback</h3>
+          <p class="panel-desc">Opens a pre-filled GitHub Issue on <code>${esc(state.repoSlug)}</code> or copies a sanitized diagnostic report.</p>
+        </div>
+        <button class="tb-icon-btn" onclick="window.__closeModal()">${icon("close")}</button>
+      </div>
+      <div class="field-grid">
+        <div class="field"><label>Type</label>
+          <select id="br-kind" class="select">
+            <option value="bug" ${kind === "bug" ? "selected" : ""}>Bug Report</option>
+            <option value="feedback" ${kind === "feedback" ? "selected" : ""}>Feedback / Feature Idea</option>
+          </select>
+        </div>
+        <div class="field"><label>Short Title</label><input id="br-title" class="input" placeholder="${kind === "bug" ? "e.g. Crash when opening saves tab" : "e.g. Add controller support"}" /></div>
+      </div>
+      <div class="field mt-2">
+        <label>Details</label>
+        <textarea id="br-details" class="textarea" style="font-family:var(--font-sans);min-height:110px" placeholder="Steps to reproduce, what you expected, or your feedback…"></textarea>
+      </div>
+      <div class="row-inline mt-2" style="gap:16px">
+        <label class="switch"><input type="checkbox" id="br-hw" checked /><span class="switch-track"></span><span>Include basic hardware specs</span></label>
+        <label class="switch"><input type="checkbox" id="br-logs" ${kind === "bug" ? "checked" : ""} /><span class="switch-track"></span><span>Include sanitized recent log (no username)</span></label>
+      </div>
+      <div class="row-inline mt-3" style="justify-content:flex-end">
+        <button class="btn btn-sm btn-secondary" id="br-copy">${icon("copy")} Copy Report</button>
+        <button class="btn btn-sm btn-primary" id="br-open-gh">${icon("github")} Open on GitHub</button>
+      </div>
+    `);
+    const makePayload = () => state.api.build_bug_report(
+      $("#br-kind").value,
+      $("#br-title").value.trim(),
+      $("#br-details").value.trim(),
+      $("#br-hw").checked,
+      $("#br-logs").checked,
+    );
+    $("#br-copy").onclick = async () => {
+      const p = await makePayload();
+      const text = `# ${p.title}\n\n${p.body}`;
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        await state.api.copy_to_clipboard(text);
+      }
+      toast("Sanitized report copied to clipboard!", "success");
+    };
+    $("#br-open-gh").onclick = async () => {
+      const p = await makePayload();
+      await state.api.open_url(p.issue_url);
+      toast("Opened pre-filled issue on GitHub!", "success");
+    };
+  }
+
+  // ================= v1.1: LAUNCH PROFILES, CRASH WATCHDOG & BIG PICTURE =================
+  function openLaunchProfileModal(g, existing = null, onSaved = null) {
+    const pr = existing || { id: "", name: "", exe_path: g.exe_path || "", launch_args: g.launch_args || "", working_dir: "", run_as_admin: false };
+    openModal(`
+      <div class="panel-head">
+        <div>
+          <h3 class="panel-title">${icon("rocket")} ${existing ? "Edit" : "New"} Launch Profile — ${esc(g.title)}</h3>
+          <p class="panel-desc">Override executable, arguments, working folder, or admin rights for this profile.</p>
+        </div>
+        <button class="tb-icon-btn" onclick="window.__closeModal()">${icon("close")}</button>
+      </div>
+      <div class="field-grid">
+        <div class="field"><label>Profile Name</label><input id="lp-name" class="input" placeholder="e.g. Couch 4K HDR" value="${esc(pr.name)}" /></div>
+        <div class="field"><label>Launch Arguments</label><input id="lp-args" class="input mono" placeholder="-dx12 -fullscreen" value="${esc(pr.launch_args || "")}" /></div>
+      </div>
+      <div class="field mt-2"><label>Executable Path</label>
+        <div class="row-inline" style="flex-wrap:nowrap">
+          <input id="lp-exe" class="input mono" value="${esc(pr.exe_path || g.exe_path || "")}" />
+          <button class="btn btn-sm btn-secondary" id="lp-pick-exe">Browse</button>
+        </div>
+      </div>
+      <div class="field mt-2"><label>Working Directory (Optional)</label>
+        <input id="lp-wd" class="input mono" placeholder="Defaults to executable folder" value="${esc(pr.working_dir || "")}" />
+      </div>
+      <div class="row-inline mt-3" style="justify-content:space-between">
+        <label class="switch"><input type="checkbox" id="lp-admin" ${pr.run_as_admin ? "checked" : ""} /><span class="switch-track"></span><span>Run as Administrator</span></label>
+        <div class="row-inline">
+          <button class="btn btn-sm btn-ghost" onclick="window.__closeModal()">Cancel</button>
+          <button class="btn btn-sm btn-primary" id="lp-save">${icon("check")} Save Profile</button>
+        </div>
+      </div>
+    `);
+    $("#lp-name").focus();
+    $("#lp-pick-exe").onclick = async () => {
+      const p = await state.api.pick_file("Select executable for profile", ["Executables (*.exe)", "All files (*.*)"]);
+      if (p) $("#lp-exe").value = p;
+    };
+    $("#lp-save").onclick = async () => {
+      const name = $("#lp-name").value.trim();
+      if (!name) { toast("Enter a profile name.", "error"); return; }
+      const r = await state.api.save_launch_profile(g.id, {
+        id: pr.id || "",
+        name,
+        exe_path: $("#lp-exe").value.trim() || g.exe_path,
+        launch_args: $("#lp-args").value,
+        working_dir: $("#lp-wd").value.trim(),
+        run_as_admin: $("#lp-admin").checked,
+      });
+      if (r.ok && r.game) {
+        upsertGame(r.game);
+        closeModal();
+        toast(`Saved profile "${name}"`, "success");
+        if (onSaved) onSaved(r.game);
+      } else {
+        toast(r.error || "Could not save profile.", "error");
+      }
+    };
+  }
+
+  function openCrashWatchdogModal(ev) {
+    const g = getGame(ev.game_id);
+    openModal(`
+      <div class="panel-head">
+        <div>
+          <h3 class="panel-title">${icon("alert")} Possible Early Crash — ${esc(ev.title || g?.title || "Game")}</h3>
+          <p class="panel-desc">Session ended after <strong>${ev.duration_sec}s</strong> with exit code <code class="mono">${ev.exit_code}</code>${ev.profile_name ? ` (profile: <strong>${esc(ev.profile_name)}</strong>)` : ""}.</p>
+        </div>
+        <button class="tb-icon-btn" onclick="window.__closeModal()">${icon("close")}</button>
+      </div>
+      <div class="notice notice-warn">
+        ${icon("alert")}
+        <div>If the game crashed right after launch, try inspecting the log, disabling OptiScaler / Unreal Engine tweaks, or restoring your pre-launch save backup.</div>
+      </div>
+      <div class="row-inline mt-3" style="flex-wrap:wrap">
+        ${g ? `<button class="btn btn-sm btn-secondary" id="cw-folder">${icon("folder")} Open Game Folder</button>` : ""}
+        <button class="btn btn-sm btn-secondary" id="cw-log">${icon("fileText")} Open App Log</button>
+        ${g ? `<button class="btn btn-sm btn-secondary" id="cw-opti">${icon("sparkles")} OptiScaler &amp; DLSS</button>` : ""}
+        ${g ? `<button class="btn btn-sm btn-secondary" id="cw-saves">${icon("shield")} Saves &amp; Backups</button>` : ""}
+        <button class="btn btn-sm btn-ghost" id="cw-bug">${icon("github")} Report Issue</button>
+        <button class="btn btn-sm btn-primary" style="margin-left:auto" onclick="window.__closeModal()">Dismiss</button>
+      </div>
+    `);
+    if ($("#cw-folder") && g) $("#cw-folder").onclick = () => state.api.open_in_explorer(g.install_dir);
+    if ($("#cw-log")) $("#cw-log").onclick = () => state.api.open_app_log();
+    if ($("#cw-opti") && g) $("#cw-opti").onclick = () => { closeModal(); openDetail(g.id, "optiscaler"); };
+    if ($("#cw-saves") && g) $("#cw-saves").onclick = () => { closeModal(); openDetail(g.id, "saves"); };
+    if ($("#cw-bug")) $("#cw-bug").onclick = () => { closeModal(); openBugReportModal("bug"); };
+  }
+
+  // ---- Big Picture & Native Gamepad (XInput / DualSense / Switch Pro) Navigation ----
+  const gpState = { active: false, focusEl: null, rafId: 0, lastBtn: {}, lastMoveAt: 0 };
+
+  function toggleBigPicture(forceVal = null) {
+    const next = forceVal === null ? !document.body.classList.contains("big-picture") : !!forceVal;
+    document.body.classList.toggle("big-picture", next);
+    const btn = $("#btn-big-picture");
+    if (btn) btn.classList.toggle("active", next);
+    const bar = $("#bp-hint-bar");
+    if (bar) bar.classList.toggle("hidden", !next);
+    if (next) {
+      if (!state.maximized) toggleMaximize();
+      ensureGpFocus();
+      startGamepadLoop();
+      toast("Big Picture Mode enabled (F11 or Y to exit)", "info", 2400);
+    } else {
+      clearGpFocus();
+      if (!hasConnectedGamepad()) stopGamepadLoop();
+    }
+  }
+
+  function hasConnectedGamepad() {
+    try {
+      const gps = navigator.getGamepads ? navigator.getGamepads() : [];
+      return Array.from(gps).some((g) => g && g.connected);
+    } catch {
+      return false;
+    }
+  }
+
+  function getFocusableScope() {
+    if (!$("#modal-backdrop").classList.contains("hidden")) return $("#modal-box");
+    if (!$("#detail-overlay").classList.contains("hidden")) return $("#detail-panel");
+    return $("#main-viewport");
+  }
+
+  function getFocusableElements() {
+    const scope = getFocusableScope();
+    const sel = ".game-card, .list-row, .detail-tab, .ach-card, .btn:not([disabled]), .nav-item, .perf-search-item, select, input[type='text']";
+    return $$(sel, scope).filter((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden";
+    });
+  }
+
+  function clearGpFocus() {
+    if (gpState.focusEl) gpState.focusEl.classList.remove("gp-focus");
+    gpState.focusEl = null;
+  }
+
+  function setGpFocus(el) {
+    if (!el) return;
+    if (gpState.focusEl && gpState.focusEl !== el) gpState.focusEl.classList.remove("gp-focus");
+    gpState.focusEl = el;
+    el.classList.add("gp-focus");
+    el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+  }
+
+  function ensureGpFocus() {
+    if (gpState.focusEl && document.body.contains(gpState.focusEl)) return gpState.focusEl;
+    const list = getFocusableElements();
+    if (list.length) {
+      setGpFocus(list[0]);
+      return list[0];
+    }
+    return null;
+  }
+
+  function moveGpFocus(dx, dy) {
+    const cur = ensureGpFocus();
+    const list = getFocusableElements();
+    if (!list.length) return;
+    if (!cur) return setGpFocus(list[0]);
+    const cr = cur.getBoundingClientRect();
+    const cx = cr.left + cr.width / 2;
+    const cy = cr.top + cr.height / 2;
+    let best = null;
+    let bestScore = Infinity;
+    for (const el of list) {
+      if (el === cur) continue;
+      const r = el.getBoundingClientRect();
+      const ex = r.left + r.width / 2;
+      const ey = r.top + r.height / 2;
+      const vx = ex - cx;
+      const vy = ey - cy;
+      if (dx !== 0 && Math.sign(vx) !== dx) continue;
+      if (dy !== 0 && Math.sign(vy) !== dy) continue;
+      const primary = dx !== 0 ? Math.abs(vx) : Math.abs(vy);
+      const secondary = dx !== 0 ? Math.abs(vy) : Math.abs(vx);
+      const score = primary + secondary * 2.4;
+      if (score < bestScore) {
+        bestScore = score;
+        best = el;
+      }
+    }
+    if (best) setGpFocus(best);
+  }
+
+  function cycleGpTab(dir) {
+    if (!$("#detail-overlay").classList.contains("hidden")) {
+      const tabs = $$(".detail-tab", $("#detail-panel")).filter((b) => getComputedStyle(b).display !== "none");
+      if (!tabs.length) return;
+      const idx = tabs.findIndex((b) => b.classList.contains("active"));
+      const next = tabs[(idx + dir + tabs.length) % tabs.length];
+      if (next) next.click();
+    } else {
+      const views = ["library", "favorites", "trophies", "rankings", "backups", "stats", "perf", "vault", "settings"];
+      const idx = Math.max(0, views.indexOf(state.view));
+      const nextView = views[(idx + dir + views.length) % views.length];
+      state.view = nextView;
+      renderSidebar();
+      renderMain();
+      setTimeout(() => { clearGpFocus(); ensureGpFocus(); }, 120);
+    }
+  }
+
+  function pollGamepads() {
+    gpState.rafId = 0;
+    const gps = navigator.getGamepads ? navigator.getGamepads() : [];
+    const pad = Array.from(gps).find((g) => g && g.connected);
+    if (!pad) {
+      if (!document.body.classList.contains("big-picture")) return;
+      gpState.rafId = requestAnimationFrame(pollGamepads);
+      return;
+    }
+
+    const now = performance.now();
+    const pressed = (idx) => !!(pad.buttons[idx] && pad.buttons[idx].pressed);
+    const justPressed = (idx) => {
+      const cur = pressed(idx);
+      const prev = !!gpState.lastBtn[idx];
+      gpState.lastBtn[idx] = cur;
+      return cur && !prev;
+    };
+
+    const ax = pad.axes[0] || 0;
+    const ay = pad.axes[1] || 0;
+    let dx = 0, dy = 0;
+    if (pressed(14) || ax < -0.55) dx = -1;
+    else if (pressed(15) || ax > 0.55) dx = 1;
+    else if (pressed(12) || ay < -0.55) dy = -1;
+    else if (pressed(13) || ay > 0.55) dy = 1;
+
+    if ((dx || dy) && (now - gpState.lastMoveAt) > 190) {
+      gpState.lastMoveAt = now;
+      moveGpFocus(dx, dy);
+    }
+    if (justPressed(0)) { // A -> Select / Open
+      const el = ensureGpFocus();
+      if (el) el.click();
+    }
+    if (justPressed(1)) { // B -> Back / Close
+      if (!$("#modal-backdrop").classList.contains("hidden")) closeModal();
+      else if ($("#ag-lightbox")) closeLightbox();
+      else navBack();
+      setTimeout(() => { clearGpFocus(); ensureGpFocus(); }, 140);
+    }
+    if (justPressed(2)) { // X -> Play / Stop focused game
+      const el = gpState.focusEl;
+      const gid = el?.dataset?.open || el?.dataset?.play || state.selectedGameId;
+      if (gid) togglePlayGame(gid);
+    }
+    if (justPressed(3)) { // Y -> Toggle Big Picture
+      toggleBigPicture();
+    }
+    if (justPressed(4)) cycleGpTab(-1); // LB
+    if (justPressed(5)) cycleGpTab(1);  // RB
+    if (justPressed(9)) { // Start -> Settings
+      closeModal();
+      closeDetail({ skipHistory: true });
+      state.view = "settings";
+      renderSidebar();
+      renderMain();
+      setTimeout(() => { clearGpFocus(); ensureGpFocus(); }, 120);
+    }
+
+    gpState.rafId = requestAnimationFrame(pollGamepads);
+  }
+
+  function startGamepadLoop() {
+    if (!gpState.rafId) gpState.rafId = requestAnimationFrame(pollGamepads);
+  }
+
+  function stopGamepadLoop() {
+    if (gpState.rafId) {
+      cancelAnimationFrame(gpState.rafId);
+      gpState.rafId = 0;
+    }
+  }
+
+  window.addEventListener("gamepadconnected", (e) => {
+    toast(`Controller connected: ${(e.gamepad?.id || "Gamepad").slice(0, 38)}`, "success", 2800);
+    startGamepadLoop();
+  });
+  window.addEventListener("gamepaddisconnected", () => {
+    toast("Controller disconnected", "info", 2000);
+    if (!hasConnectedGamepad() && !document.body.classList.contains("big-picture")) stopGamepadLoop();
+  });
+
+  // ================= v1.1.1: CLOSE BEHAVIOR & TRAY + CAN I RUN IT? VIEW =================
+  function handleCloseRequest() {
+    const pref = state.settings.close_action || "ask";
+    if (pref === "tray") return state.api.win_hide_to_tray();
+    if (pref === "exit") return state.api.win_close();
+    openCloseConfirmModal();
+  }
+
+  function openCloseConfirmModal() {
+    openModal(`
+      <div class="panel-head">
+        <div>
+          <h3 class="panel-title">${icon("close")} Close Kestrel Launcher?</h3>
+          <p class="panel-desc">Choose whether to keep Kestrel tucked in the hidden taskbar tray or exit completely.</p>
+        </div>
+        <button class="tb-icon-btn" onclick="window.__closeModal()">${icon("close")}</button>
+      </div>
+      <label class="switch mt-2">
+        <input type="checkbox" id="cc-remember" />
+        <span class="switch-track"></span>
+        <span>Remember my choice <span class="muted" style="font-size:11px">(can be changed later in Settings)</span></span>
+      </label>
+      <div class="row-inline mt-3" style="justify-content:flex-end;gap:8px">
+        <button class="btn btn-sm btn-ghost" onclick="window.__closeModal()">Cancel</button>
+        <button class="btn btn-sm btn-secondary" id="cc-tray">${icon("layers")} Minimize to Tray</button>
+        <button class="btn btn-sm btn-danger" id="cc-exit">${icon("close")} Exit Completely</button>
+      </div>
+    `);
+    const finish = async (action) => {
+      if ($("#cc-remember")?.checked) {
+        state.settings.close_action = action;
+        await state.api.update_settings({ close_action: action });
+      }
+      closeModal();
+      if (action === "tray") await state.api.win_hide_to_tray();
+      else await state.api.win_close();
+    };
+    $("#cc-tray").onclick = () => finish("tray");
+    $("#cc-exit").onclick = () => finish("exit");
+  }
+
+  async function renderPerfView(vp, tok = state.mainToken) {
+    const hw = state.hardware || (await state.api.get_hardware(false));
+    if (tok !== state.mainToken) return;
+    state.hardware = hw;
+    if (!state.hwRating) {
+      try {
+        state.hwRating = await state.api.rate_hardware(false);
+        if (tok !== state.mainToken) return;
+      } catch {}
+    }
+    const installedOpts = [...state.games].sort((a, b) => a.title.localeCompare(b.title));
+    vp.innerHTML = `
+      <div class="view-enter">
+        <div class="toolbar">
+          <h2 class="toolbar-title">${icon("cpu")} Can I Run It? — Specs, Rating &amp; Estimator</h2>
+          <div class="toolbar-spacer"></div>
+          <button class="btn btn-sm btn-primary" id="pv-rate-online">${icon("sparkles")} Refresh Rating (Online)</button>
+          <button class="btn btn-sm btn-secondary" id="pv-refresh-hw">${icon("refresh")} Re-detect Specs</button>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h3 class="panel-title">${icon("cpu")} Your System Specs &amp; Relative Capability</h3>
+              <p class="panel-desc">Includes raster, <strong>Ray Tracing</strong>, and <strong>Path Tracing</strong> relative ratings (approximate estimates).</p>
+            </div>
+          </div>
+          <div class="hw-detail-grid">
+            <div class="hw-spec-card">
+              <div class="hw-k">Graphics Card (GPU)</div>
+              <div class="hw-v">${esc(hw.gpu?.name)}</div>
+              <div class="hw-sub">
+                ${hw.gpu?.rtx_gen ? `<span class="pill pill-accent" style="font-size:10px;padding:1px 6px">${esc(hw.gpu.rtx_gen)}</span> ` : ""}
+                ${hw.gpu?.supports_native_fp8 ? `<span class="pill pill-success" style="font-size:10px;padding:1px 6px">Native FP8</span>` : ""}
+                ${hw.gpu?.driver_version ? `<div class="mt-1 mono">Driver ${esc(hw.gpu.driver_version)}${hw.gpu.driver_date ? ` (${esc(hw.gpu.driver_date)})` : ""}</div>` : ""}
+              </div>
+            </div>
+            <div class="hw-spec-card">
+              <div class="hw-k">VRAM &amp; Display</div>
+              <div class="hw-v">${hw.gpu?.vram_gb || "?"} GB VRAM</div>
+              <div class="hw-sub">${hw.display?.resolution ? `${esc(hw.display.resolution)}${hw.display.refresh_hz ? ` @ ${hw.display.refresh_hz} Hz` : ""}` : "Display info unavailable"}${hw.display?.monitors > 1 ? ` · ${hw.display.monitors} monitors` : ""}</div>
+            </div>
+            <div class="hw-spec-card">
+              <div class="hw-k">Processor (CPU)</div>
+              <div class="hw-v">${esc(hw.cpu)}</div>
+              <div class="hw-sub">${hw.cpu_cores}C / ${hw.cpu_threads}T${hw.cpu_max_ghz ? ` · ${hw.cpu_max_ghz} GHz base` : ""}</div>
+            </div>
+            <div class="hw-spec-card">
+              <div class="hw-k">Memory &amp; OS</div>
+              <div class="hw-v">${hw.ram_gb} GB RAM</div>
+              <div class="hw-sub">${esc(hw.os)}</div>
+            </div>
+          </div>
+          <div id="pv-rating-slot">${state.hwRating ? renderHwRatingHtml(state.hwRating) : ""}</div>
+        </div>
+
+        <div class="panel mt-2">
+          <div class="panel-head">
+            <div>
+              <h3 class="panel-title">${icon("chart")} Estimate How a Game Will Run</h3>
+              <p class="panel-desc">Pick an installed game from your library or search any other title on Steam for an approximate FPS &amp; preset estimate.</p>
+            </div>
+          </div>
+          <div class="field-grid">
+            <div class="field"><label>Installed Game</label>
+              <select id="pv-installed" class="select">
+                <option value="">— Select from library —</option>
+                ${installedOpts.map((g) => `<option value="${esc(g.id)}">${esc(g.title)}</option>`).join("")}
+              </select>
+            </div>
+            <div class="field"><label>Or Search Any Other Title (Steam)</label>
+              <div class="row-inline" style="flex-wrap:nowrap">
+                <input id="pv-query" class="input" placeholder="e.g. Cyberpunk 2077, Alan Wake 2, Elden Ring…" />
+                <button class="btn btn-sm btn-secondary" id="pv-search-btn">${icon("search")} Search</button>
+              </div>
+            </div>
+          </div>
+          <div class="row-inline mt-2" style="justify-content:space-between">
+            <span class="muted" style="font-size:11px">Upscaled columns approximate DLSS / FSR / XeSS Quality mode.</span>
+            <button class="btn btn-sm btn-primary" id="pv-run-btn">${icon("sparkles")} Estimate Performance</button>
+          </div>
+          <div id="pv-search-list"></div>
+          <div id="pv-result" class="mt-2"></div>
+        </div>
+      </div>
+    `;
+
+    const runEst = async (gameId = "", title = "", appid = "") => {
+      const box = $("#pv-result");
+      if (box) box.innerHTML = `<div class="muted mt-2">Checking requirements &amp; estimating…</div>`;
+      const res = await state.api.estimate_game_perf(gameId, title, appid, false);
+      if (tok !== state.mainToken) return;
+      if (box) box.innerHTML = renderPerfResultHtml(res);
+    };
+    const doSearch = async () => {
+      const q = $("#pv-query").value.trim();
+      const listEl = $("#pv-search-list");
+      if (q.length < 2) { toast("Enter at least 2 characters to search.", "info"); return; }
+      listEl.innerHTML = `<div class="muted mt-1" style="font-size:11.5px">Searching Steam Store…</div>`;
+      const items = await state.api.search_perf_titles(q);
+      if (tok !== state.mainToken) return;
+      if (!items.length) {
+        listEl.innerHTML = `<div class="muted mt-1" style="font-size:11.5px">No matching titles found online. You can still click Estimate Performance for a generic guess.</div>`;
+        return;
+      }
+      listEl.innerHTML = `<div class="perf-search-results">${items.map((it) => `
+        <button type="button" class="perf-search-item" data-pv-aid="${esc(it.appid)}" data-pv-name="${esc(it.name)}">
+          ${it.tiny_image ? `<img src="${esc(it.tiny_image)}" alt="" />` : ""}
+          <span style="font-size:12.5px;font-weight:600;flex:1">${esc(it.name)}</span>
+          <span class="muted mono" style="font-size:10.5px">AppID ${esc(it.appid)}</span>
+        </button>
+      `).join("")}</div>`;
+      $$("[data-pv-aid]", listEl).forEach((b) => {
+        b.onclick = () => {
+          $("#pv-installed").value = "";
+          $("#pv-query").value = b.dataset.pvName;
+          listEl.innerHTML = "";
+          runEst("", b.dataset.pvName, b.dataset.pvAid);
+        };
+      });
+    };
+    $("#pv-refresh-hw").onclick = async () => { state.hardware = await state.api.get_hardware(true); state.hwRating = null; renderSidebar(); renderPerfView(vp, tok); };
+    $("#pv-rate-online").onclick = async () => {
+      const btn = $("#pv-rate-online");
+      btn.disabled = true; btn.innerHTML = `${icon("refresh")} Rating…`;
+      try {
+        const res = await state.api.rate_hardware(true);
+        if (tok !== state.mainToken) return;
+        state.hwRating = res;
+        $("#pv-rating-slot").innerHTML = renderHwRatingHtml(res);
+        toast(`Rated ${res.overall?.grade} · RT ${res.rt?.grade} · PT ${res.pt?.grade}`, "success", 2800);
+      } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = `${icon("sparkles")} Refresh Rating (Online)`; }
+      }
+    };
+    $("#pv-search-btn").onclick = doSearch;
+    $("#pv-query").onkeydown = (e) => { if (e.key === "Enter") doSearch(); };
+    $("#pv-installed").onchange = () => {
+      const gm = getGame($("#pv-installed").value);
+      if (gm) { $("#pv-query").value = gm.title; $("#pv-search-list").innerHTML = ""; runEst(gm.id, gm.title, gm.steam_appid || ""); }
+    };
+    $("#pv-run-btn").onclick = () => {
+      const gid = $("#pv-installed").value;
+      const q = $("#pv-query").value.trim();
+      if (gid) { const gm = getGame(gid); runEst(gid, gm?.title || q, gm?.steam_appid || ""); }
+      else runEst("", q, "");
+    };
+  }
+
   // ================= INIT =================
   async function init() {
     hydrateChromeIcons();
     try {
       state.api = await waitForApi();
       const boot = await state.api.get_bootstrap();
-      state.appVersion = boot.app_version || "1.0.1";
+      state.appVersion = boot.app_version || "1.1.2";
       state.repoSlug = boot.repo_slug || state.repoSlug;
       state.repoUrl = boot.repo_url || state.repoUrl;
       state.settings = boot.settings || {};
@@ -4483,6 +5410,9 @@
 
       applyTheme(state.settings.theme);
       applyMotion(state.settings.motion);
+      if (window.KESTREL_I18N) {
+        window.KESTREL_I18N.setLanguage(state.settings.language || "en");
+      }
       if (state.settings.sidebar_collapsed) {
         $("#sidebar").classList.add("collapsed");
         document.body.classList.add("sb-collapsed");
@@ -4490,7 +5420,7 @@
       applyAppearance();
       applyUiMode(state.settings.ui_mode || "detailed", false);
 
-      const validStartViews = new Set(["library", "favorites", "trophies", "rankings", "backups", "stats", "vault", "settings"]);
+      const validStartViews = new Set(["library", "favorites", "trophies", "rankings", "backups", "stats", "perf", "vault", "settings"]);
       if (validStartViews.has(state.settings.startup_view)) {
         state.view = state.settings.startup_view;
         state.navHistory = [{ view: state.view, gameId: null, tab: null }];
