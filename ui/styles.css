@@ -1,4 +1,33 @@
-/* Antigravity Launcher — Refined Design System, 10 Themes (5 Dark + 5 Light), High-Hz GPU Scrolling & Rankings */
+/* Kestrel Launcher — Design System, 10 Themes, High-Hz GPU Scrolling, Bundled Vazirmatn Font & RTL */
+
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("assets/fonts/Vazirmatn-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("assets/fonts/Vazirmatn-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("assets/fonts/Vazirmatn-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("assets/fonts/Vazirmatn-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
 
 :root {
   --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
@@ -1309,6 +1338,16 @@ body.big-picture .resize-grip { display: none; }
   border: 1px solid rgba(255, 255, 255, 0.25); color: #fff; margin-right: 4px;
 }
 #btn-big-picture.active { color: var(--accent); background: var(--accent-soft); }
+
+/* ================= v1.2: HLTB COMPLETION ESTIMATES ================= */
+.hltb-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.hltb-card {
+  padding: 9px 10px; border-radius: var(--radius-xs); text-align: center;
+  background: var(--bg-elev); border: 1px solid var(--border);
+}
+.hltb-card .ht-lbl { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+.hltb-card .ht-val { font-size: 15px; font-weight: 700; font-family: var(--font-mono); color: var(--text); margin-top: 2px; }
+html[dir="rtl"] .hltb-card .ht-val { direction: ltr; unicode-bidi: isolate; }
 
 /* ================= POPOVERS, MODALS, CMD PALETTE ================= */
 .popover {

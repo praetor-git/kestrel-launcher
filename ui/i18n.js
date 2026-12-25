@@ -34,28 +34,42 @@
     "DLL & OptiScaler": "DLSS و OptiScaler",
     "Settings": "تنظیمات",
     "GENRES & FOLDERS": "ژانرها و پوشه‌ها",
-    "GENRES & FOLDERS ": "ژانرها و پوشه‌ها",
+    "Edit folder": "ویرایش پوشه",
+    "Remove folder": "حذف پوشه",
 
     // ---- Library & Cards ----
+    "Your Library": "کتابخانه شما",
     "Main Library": "کتابخانه اصلی",
     "All Games": "همه بازی‌ها",
+    "Running": "در حال اجرا",
+    "Unreal Engine": "آنریل انجین",
+    "OptiScaler / DLSS 5": "OptiScaler / DLSS 5",
+    "CA Disabled": "انحراف رنگی خاموش",
     "Add Game": "افزودن بازی",
     "Add Executable": "افزودن فایل اجرایی",
     "Scan Folder": "اسکن پوشه",
     "Filter games...": "فیلتر بازی‌ها…",
+    "Filter library…": "فیلتر کتابخانه…",
     "All": "همه",
     "Installed": "نصب‌شده",
     "Playing": "در حال اجرا",
-    "Recently Played": "اخیراً بازی شده",
     "Last Played": "آخرین بازی",
     "Playtime": "زمان بازی",
     "Title": "عنوان",
+    "Title A–Z": "عنوان (الف تا ی)",
+    "Recently Added": "اخیراً اضافه‌شده",
     "Date Added": "تاریخ افزودن",
+    "Grid View": "نمای شبکه‌ای",
+    "List View": "نمای لیستی",
+    "Covers": "کاورها",
+    "Sort Genres": "مرتب‌سازی ژانرها",
+    "Fetch Covers": "دریافت کاورها",
     "Play": "اجرا",
     "Stop": "توقف",
     "Mods": "مادها",
     "Manage": "مدیریت",
     "Back": "بازگشت",
+    "View": "مشاهده",
     "Edit Art": "ویرایش کاور",
     "Backup": "پشتیبان‌گیری",
     "Backup saves now": "پشتیبان‌گیری فوری از سیوها",
@@ -66,11 +80,25 @@
     "Featured Game": "بازی ویژه",
     "No games yet": "هنوز بازی‌ای اضافه نشده",
     "No matching games": "بازی مطابقی پیدا نشد",
-    "Fetch Covers": "دریافت کاورها",
-    "Sort Genres": "مرتب‌سازی ژانرها",
+    "Zero-friction DRM-free gaming.": "اجرای سریع و بی‌دردسر بازی‌های بدون قفل.",
     "Backlog": "در انتظار",
     "Completed": "تمام‌شده",
     "On Hold": "متوقف‌شده",
+
+    // ---- HowLongToBeat / Completion Estimates ----
+    "HowLongToBeat / Completion Estimate": "تخمین زمان اتمام بازی (HowLongToBeat)",
+    "Track your progress against typical Main Story, Main + Extras, and Completionist hours.": "پیشرفت خود را با میانگین زمان داستان اصلی، فرعی و ۱۰۰٪ مقایسه کنید.",
+    "Edit Manually": "ویرایش دستی",
+    "Search on HLTB": "جستجو در HLTB",
+    "Fetching…": "در حال دریافت…",
+    "Main Story": "داستان اصلی",
+    "Main + Extras": "داستان + مأموریت فرعی",
+    "Completionist": "اتمام ۱۰۰٪",
+    "Main Story (hours)": "داستان اصلی (ساعت)",
+    "Main + Extras (hours)": "داستان + فرعی (ساعت)",
+    "Completionist (hours)": "اتمام ۱۰۰٪ (ساعت)",
+    "Save Estimate": "ذخیره تخمین",
+    "Enter approximate hours manually (useful offline or for mods/replays).": "ساعت‌های تقریبی را دستی وارد کنید (مفید برای حالت آفلاین یا مادها).",
 
     // ---- Detail Tabs ----
     "Overview": "نمای کلی",
@@ -116,14 +144,21 @@
     "Save Profile": "ذخیره پروفایل",
     "Profile Name": "نام پروفایل",
     "Working Directory (Optional)": "پوشه کاری (اختیاری)",
+    "Save alternate executables, launch flags, or admin modes (e.g. Couch 4K HDR vs Desk 1440p).": "فایل اجرایی، آرگومان یا دسترسی مدیر متفاوت برای هر بازی ذخیره کنید.",
+    "Override executable, arguments, working folder, or admin rights for this profile.": "مسیر اجرا، آرگومان‌ها، پوشه کاری یا دسترسی مدیر را برای این پروفایل مشخص کنید.",
     "Dismiss": "بستن",
     "Open Game Folder": "باز کردن پوشه بازی",
     "Open App Log": "باز کردن گزارش برنامه",
     "Report Issue": "گزارش مشکل",
     "Crash?": "کرش؟",
     "Switch to Detailed Mode": "تغییر به حالت پیشرفته",
+    "New Collection": "مجموعه جدید",
+    "Collection Name": "نام مجموعه",
+    "Create": "ایجاد",
 
     // ---- Achievements / Trophies ----
+    "Trophy Case": "ویترین تروفی‌ها",
+    "Recently Earned Trophies": "تروفی‌های اخیراً کسب‌شده",
     "Sync from Steam": "همگام‌سازی از استیم",
     "Link File": "اتصال فایل",
     "Import JSON": "ورود JSON",
@@ -136,12 +171,99 @@
     "Platinum": "پلاتینیوم",
     "Custom Trophies": "تروفی‌های سفارشی",
     "Add": "افزودن",
+    "No custom trophies yet.": "هنوز تروفی سفارشی‌ای ثبت نشده.",
+    "No description provided.": "توضیحی ثبت نشده.",
     "Sort: Default Order": "مرتب‌سازی: ترتیب پیش‌فرض",
     "Sort: Date Acquired (Newest)": "مرتب‌سازی: تاریخ دریافت (جدیدترین)",
     "Sort: Date Acquired (Oldest)": "مرتب‌سازی: تاریخ دریافت (قدیمی‌ترین)",
     "Sort: Rarity (Rarest First)": "مرتب‌سازی: کمیاب‌ترین",
     "Sort: Earned First": "مرتب‌سازی: کسب‌شده‌ها اول",
     "Sort: Name (A–Z)": "مرتب‌سازی: نام (الف تا ی)",
+
+    // ---- Tier List & Top 10 ----
+    "Tier List & Top 10 Maker": "ساخت تایر لیست و ۱۰ بازی برتر",
+    "Tier List": "تایر لیست",
+    "Top 10": "۱۰ برتر",
+    "Add Custom Game / Entry": "افزودن بازی / مورد دلخواه",
+    "Unranked Library Games": "بازی‌های بدون رتبه‌بندی",
+    "Add Row": "افزودن ردیف",
+    "New List": "لیست جدید",
+    "Reset Order": "بازنشانی ترتیب",
+    "Show Labels": "نمایش برچسب‌ها",
+
+    // ---- Backups & Cloud Sync ----
+    "Save Backups & Cloud Sync": "پشتیبان‌گیری سیوها و همگام‌سازی ابری",
+    "Cloud Sync (Google Drive, OneDrive & More)": "همگام‌سازی ابری (گوگل درایو، وان‌درایو و غیره)",
+    "Games Backup Status": "وضعیت پشتیبان‌گیری بازی‌ها",
+    "Configured Save Paths": "مسیرهای سیو تنظیم‌شده",
+    "Backup Snapshots": "نسخه‌های پشتیبان",
+    "Restore": "بازگردانی",
+    "Backup Now": "پشتیبان‌گیری فوری",
+    "Cloud Sync": "همگام‌سازی ابری",
+    "Push to Cloud": "ارسال به فضای ابری",
+    "Pull from Cloud": "دریافت از فضای ابری",
+    "Auto-sync on startup": "همگام‌سازی خودکار هنگام شروع",
+    "Include Save Backups": "شامل پشتیبان سیوها",
+    "Include Achievements & Trophies": "شامل دستاوردها و تروفی‌ها",
+    "Include Cover Art": "شامل کاور بازی‌ها",
+    "Include Tier Lists & Rankings": "شامل تایر لیست‌ها و رتبه‌بندی‌ها",
+    "Include DLSS Vault DLLs": "شامل فایل‌های DLSS Vault",
+    "Sign in with Google": "ورود با حساب گوگل",
+    "Sign Out": "خروج از حساب",
+    "Create Safety Snapshot": "ساخت نسخه امنیتی",
+
+    // ---- Stats & History ----
+    "Stats & Play History": "آمار و تاریخچه بازی",
+    "Last 7 Days": "۷ روز گذشته",
+    "12-Week Activity Heatmap": "نقشه فعالیت ۱۲ هفته اخیر",
+    "Most Played Games": "پربازی‌ترین بازی‌ها",
+    "Recent Play History": "تاریخچه اخیر بازی‌ها",
+    "Total Playtime": "مجموع زمان بازی",
+    "Total Games": "تعداد بازی‌ها",
+    "Total Sessions": "تعداد نشست‌ها",
+
+    // ---- Media Gallery ----
+    "Captures & Media": "تصاویر و ویدیوهای ثبت‌شده",
+    "Images": "تصاویر",
+    "Videos": "ویدیوها",
+    "Copy Image": "کپی تصویر",
+    "Open With…": "باز کردن با…",
+    "Show in Folder": "نمایش در پوشه",
+
+    // ---- DLSS Vault, OptiScaler Studio, UE & Post-FX ----
+    "DLSS Vault & OptiScaler Hub": "مخزن DLSS و مرکز OptiScaler",
+    "OptiScaler (+ DLSS 5 Neural Rendering) Source": "منبع OptiScaler (همراه با DLSS 5 NR)",
+    "Local DLSS DLL Vault": "مخزن محلی فایل‌های DLSS",
+    "Modification Safety Center": "مرکز امنیت تغییرات و بازگشت",
+    "Latest OptiScaler from GitHub": "آخرین نسخه OptiScaler از گیت‌هاب",
+    "Latest OptiScaler (GitHub)": "آخرین نسخه OptiScaler (گیت‌هاب)",
+    "Check GitHub": "بررسی گیت‌هاب",
+    "Download & Import": "دانلود و افزودن",
+    "DLSS Super Resolution — Model & Scale": "رزولوشن فوق‌العاده DLSS — مدل و مقیاس",
+    "FSR 4 for NVIDIA (RTX) Cards": "FSR 4 برای کارت‌های انویدیا (RTX)",
+    "FSR 4 Injection Mode": "حالت تزریق FSR 4",
+    "Non-Linear sRGB Input (Fix HUD/Cutscenes)": "ورودی غیرخطی sRGB (اصلاح رابط و کات‌سین)",
+    "Frame Generation (FG) — Preset, Multiplier & OptiFG": "تولید فریم (FG) — پیش‌تنظیم، ضریب و OptiFG",
+    "Ray Reconstruction (RR / [DLSSD]) Presets": "پیش‌تنظیم‌های بازسازی پرتو (RR)",
+    "DLSS Swapper Online Library": "کتابخانه آنلاین DLSS Swapper",
+    "Load Online Versions": "بارگذاری نسخه‌های آنلاین",
+    "Raw OptiScaler.ini Editor": "ویرایشگر متنی OptiScaler.ini",
+    "Unreal Engine Tweaker (Ultra+ Inspired)": "تنظیم‌گر آنریل انجین (الهام از Ultra+)",
+    "Post-Processing Override Center": "مرکز غیرفعال‌سازی افکت‌های تصویر",
+    "Config Files": "فایل‌های کانفیگ",
+    "Apply Settings": "اعمال تنظیمات",
+    "Install OptiScaler": "نصب OptiScaler",
+    "Uninstall OptiScaler": "حذف OptiScaler",
+    "Super Res & FSR 4": "رزولوشن بالا و FSR 4",
+    "DLSS Swapper": "DLSS Swapper",
+    "Enable FSR 4": "فعال‌سازی FSR 4",
+    "DX12 Upscaler": "آپ‌اسکیلر DX12",
+    "Vulkan Upscaler": "آپ‌اسکیلر Vulkan",
+    "DLSS 5 Neural Rendering": "رندر عصبی DLSS 5",
+    "Revert Original": "بازگردانی نسخه اصلی",
+    "Import DLL": "افزودن DLL",
+    "Import Folder": "افزودن پوشه",
+    "Open Vault Folder": "باز کردن پوشه مخزن",
 
     // ---- Can I Run It? & Hardware ----
     "Can I Run It? — Specs, Rating & Estimator": "اجرا می‌شود؟ — مشخصات، امتیاز و تخمین عملکرد",
@@ -186,6 +308,16 @@
     "Runs Great (High/Ultra)": "عالی (بالا/اولترا)",
     "Effortless (Ultra / High-Hz)": "فوق‌العاده (اولترا / نرخ بالا)",
 
+    // ---- Onboarding Wizard ----
+    "Welcome to Kestrel": "به کسترل خوش آمدید",
+    "How would you like Kestrel to feel?": "دوست دارید کسترل چگونه نمایش داده شود؟",
+    "Pick your theme": "پوسته مورد علاقه خود را انتخاب کنید",
+    "Quick defaults": "تنظیمات اولیه سریع",
+    "Next": "بعدی",
+    "Skip": "رد شدن",
+    "Finish": "پایان",
+    "Finish & Scan Games": "پایان و اسکن بازی‌ها",
+
     // ---- Settings ----
     "Settings & Personalization": "تنظیمات و شخصی‌سازی",
     "Setup Wizard": "راهنمای راه‌اندازی",
@@ -195,6 +327,7 @@
     "Appearance & Themes": "ظاهر و پوسته‌ها",
     "Dark Themes": "پوسته‌های تیره",
     "Light Themes": "پوسته‌های روشن",
+    "Custom Accent Color Override": "رنگ تاکیدی سفارشی",
     "UI Scale": "اندازه رابط کاربری",
     "Corner Roundness": "گردی گوشه‌ها",
     "Sharp": "تیز",
@@ -209,7 +342,6 @@
     "Medium": "متوسط",
     "Large": "بزرگ",
     "Startup View": "صفحه شروع",
-    "Backups & Saves": "پشتیبان‌ها و سیوها",
     "Adaptive cover ambient glow": "نورپردازی هوشمند از رنگ کاور",
     "High-Hz smooth wheel scrolling": "اسکرول نرم با نرخ تازه‌سازی بالا",
     "Show featured hero banner": "نمایش بنر ویژه در بالای کتابخانه",
@@ -254,14 +386,17 @@
     "Report a Bug": "گزارش خطا",
     "Send Feedback": "ارسال بازخورد",
     "Issues": "گزارش‌ها",
-    "Run Setup Wizard Again": "اجرای مجدد راهنمای شروع",
     "Reset": "بازنشانی",
     "Apply": "اعمال",
     "Save": "ذخیره",
     "Delete": "حذف",
+
+    // ---- Close Dialog & Bug Report ----
     "Close Kestrel Launcher?": "بستن لانچر کسترل؟",
     "Minimize to Tray": "انتقال به سینی سیستم",
     "Exit Completely": "خروج کامل",
+    "Choose whether to keep Kestrel tucked in the hidden taskbar tray or exit completely.": "انتخاب کنید کسترل در سینی مخفی نوار وظیفه باقی بماند یا کاملاً بسته شود.",
+    "Remember my choice": "انتخاب من را به خاطر بسپار",
     "Bug Report & Feedback": "گزارش خطا و بازخورد",
     "Type": "نوع",
     "Bug Report": "گزارش خطا",
@@ -281,22 +416,13 @@
     "Exit Big Picture": "خروج از تصویر بزرگ",
     "D-Pad / Stick": "D-Pad / استیک",
 
-    // ---- Misc Common UI ----
+    // ---- Misc ----
     "Fast local DRM-free game launcher, save backup vault & PC tuning suite.": "لانچر سریع بازی‌های محلی بدون قفل، پشتیبان‌گیری سیو و بهینه‌سازی سیستم.",
-    "Choose whether to keep Kestrel tucked in the hidden taskbar tray or exit completely.": "انتخاب کنید کسترل در سینی مخفی نوار وظیفه باقی بماند یا کاملاً بسته شود.",
-    "Remember my choice": "انتخاب من را به خاطر بسپار",
-    "No custom profiles yet — click": "هنوز پروفایل سفارشی ندارید — روی",
     "Loading…": "در حال بارگذاری…",
     "Checking…": "در حال بررسی…",
     "Rating…": "در حال امتیازدهی…",
     "Syncing…": "در حال همگام‌سازی…",
     "Setting saved": "تنظیم ذخیره شد",
-    "Super Res & FSR 4": "رزولوشن بالا و FSR 4",
-    "DLSS Swapper": "DLSS Swapper",
-    "Enable FSR 4": "فعال‌سازی FSR 4",
-    "Tier List": "تایر لیست",
-    "Top 10": "۱۰ برتر",
-    "Cloud Sync": "همگام‌سازی ابری",
   };
 
   function getLang() {
@@ -318,12 +444,16 @@
       const trail = raw.match(/\s*$/)[0];
       return lead + FA_EXACT[trimmed] + trail;
     }
-    // Handle dynamic Version / Launch Profiles / Custom Trophies / Trophies counters cleanly
     let m;
     if ((m = trimmed.match(/^Version\s+([\d.]+)$/))) return raw.replace(trimmed, `نسخه ${m[1]}`);
     if ((m = trimmed.match(/^Launch Profiles\s*\((\d+)\)$/))) return raw.replace(trimmed, `پروفایل‌های اجرا (${m[1]})`);
     if ((m = trimmed.match(/^Custom Trophies\s*\((\d+)\)$/))) return raw.replace(trimmed, `تروفی‌های سفارشی (${m[1]})`);
     if ((m = trimmed.match(/^Trophies\s*\(([^)]+)\)$/))) return raw.replace(trimmed, `تروفی‌ها (${m[1]})`);
+    if ((m = trimmed.match(/^Games with Trophies\s*\((\d+)\)$/))) return raw.replace(trimmed, `بازی‌های دارای تروفی (${m[1]})`);
+    if ((m = trimmed.match(/^Captures & Media\s*\((\d+)\)$/))) return raw.replace(trimmed, `تصاویر و ویدیوها (${m[1]})`);
+    if ((m = trimmed.match(/^Backup Snapshots\s*\((\d+)\)$/))) return raw.replace(trimmed, `نسخه‌های پشتیبان (${m[1]})`);
+    if ((m = trimmed.match(/^Config Files\s*\((\d+)\)$/))) return raw.replace(trimmed, `فایل‌های کانفیگ (${m[1]})`);
+    if ((m = trimmed.match(/^Installed Game DLSS \/ Streamline DLLs\s*\((\d+)\)$/))) return raw.replace(trimmed, `فایل‌های DLSS نصب‌شده (${m[1]})`);
     if ((m = trimmed.match(/^All\s*\((\d+)\)$/))) return raw.replace(trimmed, `همه (${m[1]})`);
     if ((m = trimmed.match(/^Gold\s*\((\d+)\)$/))) return raw.replace(trimmed, `طلایی (${m[1]})`);
     if ((m = trimmed.match(/^Silver\s*\((\d+)\)$/))) return raw.replace(trimmed, `نقره‌ای (${m[1]})`);
@@ -336,6 +466,8 @@
     if ((m = trimmed.match(/^([\d.]+)\s*GB RAM$/))) return raw.replace(trimmed, `${m[1]} گیگابایت رم`);
     if ((m = trimmed.match(/^(\d+)% of Rec\.$/))) return raw.replace(trimmed, `${m[1]}% از پیشنهادی`);
     if ((m = trimmed.match(/^(\d+)% of Min\.$/))) return raw.replace(trimmed, `${m[1]}% از حداقل`);
+    if ((m = trimmed.match(/^Progress vs Main Story \(([^)]+)\)$/))) return raw.replace(trimmed, `پیشرفت نسبت به داستان اصلی (${m[1]})`);
+    if ((m = trimmed.match(/^(\d+)\s+games?$/i))) return raw.replace(trimmed, `${m[1]} بازی`);
     return raw;
   }
 
@@ -354,7 +486,6 @@
 
   function applyDom(root) {
     if (getLang() !== "fa" || !root) return;
-    // Translate placeholders & titles
     root.querySelectorAll("[placeholder]").forEach((el) => {
       if (shouldSkipEl(el) && el.tagName !== "INPUT" && el.tagName !== "TEXTAREA") return;
       const ph = el.getAttribute("placeholder");
@@ -366,7 +497,6 @@
       const tr = translateString(ti);
       if (tr !== ti) el.setAttribute("title", tr);
     });
-    // Walk text nodes safely
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
       acceptNode(node) {
         if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;

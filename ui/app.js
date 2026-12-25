@@ -41,7 +41,7 @@
 
   const state = {
     api: null,
-    appVersion: "1.1.2",
+    appVersion: "1.2.0",
     repoSlug: "praetor-git/kestrel-launcher",
     repoUrl: "https://github.com/praetor-git/kestrel-launcher",
     settings: {},
@@ -3057,6 +3057,7 @@
               ${g.optiscaler?.installed ? `<span class="pill pill-accent">OptiScaler${g.optiscaler.dlss_nr ? " + DLSS 5" : ""}</span>` : ""}
               ${g.flags?.ca_disabled ? `<span class="pill pill-success">CA Off</span>` : ""}
               ${g.flags?.ue_tweaked ? `<span class="pill pill-accent">Ultra+</span>` : ""}
+              ${g.hltb?.main_hrs ? `<span class="pill" title="HowLongToBeat Main Story">HLTB ~${g.hltb.main_hrs}h</span>` : ""}
             </div>
           </div>
           <div class="detail-actions">
@@ -3358,6 +3359,39 @@
         ` : `<p class="muted" style="font-size:12px">No custom profiles yet — click <strong>New Profile</strong> to add one.</p>`}
       </div>
       <div class="panel mt-2">
+        <div class="panel-head">
+          <div>
+            <h3 class="panel-title">${icon("clock")} HowLongToBeat / Completion Estimate</h3>
+            <p class="panel-desc">Track your progress against typical Main Story, Main + Extras, and Completionist hours.</p>
+          </div>
+          <div class="row-inline" style="gap:6px">
+            <button class="btn btn-xs btn-secondary" id="ov-hltb-open">${icon("external")} Search on HLTB</button>
+            <button class="btn btn-xs btn-primary" id="ov-hltb-edit">Edit Manually</button>
+          </div>
+        </div>
+        ${g.hltb?.ok ? (() => {
+          const playedH = Math.round(((g.playtime_sec || 0) / 3600) * 10) / 10;
+          const mainH = Number(g.hltb.main_hrs || 0);
+          const pct = mainH > 0 ? Math.min(100, Math.round((playedH / mainH) * 100)) : 0;
+          return `
+            <div class="hltb-grid">
+              <div class="hltb-card"><div class="ht-lbl">Main Story</div><div class="ht-val">${mainH ? `${mainH}h` : "—"}</div></div>
+              <div class="hltb-card"><div class="ht-lbl">Main + Extras</div><div class="ht-val">${g.hltb.extra_hrs ? `${g.hltb.extra_hrs}h` : "—"}</div></div>
+              <div class="hltb-card"><div class="ht-lbl">Completionist</div><div class="ht-val">${g.hltb.comp_hrs ? `${g.hltb.comp_hrs}h` : "—"}</div></div>
+            </div>
+            ${mainH > 0 ? `
+              <div class="mt-2">
+                <div class="row-inline" style="justify-content:space-between;font-size:11px;margin-bottom:4px">
+                  <span class="dim">Progress vs Main Story (${playedH}h / ${mainH}h)</span>
+                  <span class="mono muted">${pct}%${g.hltb.manual ? " · Manual" : ""}</span>
+                </div>
+                <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
+              </div>
+            ` : ""}
+          `;
+        })() : `<p class="muted" style="font-size:12px">No completion estimate saved yet — click <strong>Search on HLTB</strong> to view times in your browser, then <strong>Edit Manually</strong>.</p>`}
+      </div>
+      <div class="panel mt-2">
         <div class="panel-head"><h3 class="panel-title">${icon("clock")} Play History</h3></div>
         ${history.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>Started</th><th>Duration</th><th>Profile</th><th>Exit Code</th><th>Backups</th></tr></thead><tbody>${history.map((s) => `<tr><td>${fmtDate(s.started_at)}</td><td><strong>${fmtPlaytime(s.duration_sec)}</strong></td><td>${s.profile_name ? `<span class="pill">${esc(s.profile_name)}</span>` : `<span class="muted">Default</span>`}</td><td class="mono muted">${s.exit_code ?? 0}${s.crashed ? ` <span class="pill pill-danger" style="font-size:9.5px">Crash?</span>` : ""}</td><td>${s.backup_pre ? `<span class="pill">Pre</span> ` : ""}${s.backup_post ? `<span class="pill pill-success">Post</span>` : (!s.backup_pre ? "—" : "")}</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">No sessions recorded yet. Hit Play to start tracking!</p>`}
       </div>
@@ -3390,6 +3424,10 @@
     };
     $("#ov-shortcut").onclick = async () => { const r = await state.api.create_desktop_shortcut(g.id); toast(r.ok ? "Created Desktop shortcut!" : r.error, r.ok ? "success" : "error"); };
     if ($("#ov-perf-est")) $("#ov-perf-est").onclick = () => openPerfEstimatorModal(g);
+    if ($("#ov-hltb-open")) $("#ov-hltb-open").onclick = () => {
+      state.api.open_url(`https://howlongtobeat.com/?q=${encodeURIComponent(g.title || "")}`);
+    };
+    if ($("#ov-hltb-edit")) $("#ov-hltb-edit").onclick = () => openHltbEditModal(g, () => { renderDetailHeader(); renderTabOverview(getGame(g.id), body, guard); });
     if ($("#ov-add-profile")) $("#ov-add-profile").onclick = () => openLaunchProfileModal(g, null, () => { renderDetailHeader(); renderTabOverview(getGame(g.id), body, guard); });
     $$("[data-pr-play]", body).forEach((b) => { b.onclick = () => togglePlayGame(g.id, b.dataset.prPlay); });
     $$("[data-pr-edit]", body).forEach((b) => {
@@ -5389,13 +5427,50 @@
     };
   }
 
+  // ================= v1.2.0: HOWLONGTOBEAT MODAL =================
+  function openHltbEditModal(g, onSaved = null) {
+    const h = g.hltb || {};
+    openModal(`
+      <div class="panel-head">
+        <div>
+          <h3 class="panel-title">${icon("clock")} Completion Time — ${esc(g.title)}</h3>
+          <p class="panel-desc">Enter approximate hours manually (useful offline or for mods/replays).</p>
+        </div>
+        <button class="tb-icon-btn" onclick="window.__closeModal()">${icon("close")}</button>
+      </div>
+      <div class="field-grid">
+        <div class="field"><label>Main Story (hours)</label><input id="hb-main" type="number" min="0" step="0.5" class="input mono" value="${h.main_hrs || ""}" placeholder="e.g. 25" /></div>
+        <div class="field"><label>Main + Extras (hours)</label><input id="hb-extra" type="number" min="0" step="0.5" class="input mono" value="${h.extra_hrs || ""}" placeholder="e.g. 60" /></div>
+        <div class="field"><label>Completionist (hours)</label><input id="hb-comp" type="number" min="0" step="0.5" class="input mono" value="${h.comp_hrs || ""}" placeholder="e.g. 105" /></div>
+      </div>
+      <div class="row-inline mt-3" style="justify-content:flex-end">
+        <button class="btn btn-sm btn-ghost" onclick="window.__closeModal()">Cancel</button>
+        <button class="btn btn-sm btn-primary" id="hb-save">${icon("check")} Save Estimate</button>
+      </div>
+    `);
+    $("#hb-save").onclick = async () => {
+      const r = await state.api.save_game_hltb(
+        g.id,
+        Number($("#hb-main").value || 0),
+        Number($("#hb-extra").value || 0),
+        Number($("#hb-comp").value || 0),
+      );
+      if (r.ok && r.game) {
+        upsertGame(r.game);
+        closeModal();
+        toast("Saved completion estimate!", "success");
+        if (onSaved) onSaved(r.game);
+      }
+    };
+  }
+
   // ================= INIT =================
   async function init() {
     hydrateChromeIcons();
     try {
       state.api = await waitForApi();
       const boot = await state.api.get_bootstrap();
-      state.appVersion = boot.app_version || "1.1.2";
+      state.appVersion = boot.app_version || "1.2.0";
       state.repoSlug = boot.repo_slug || state.repoSlug;
       state.repoUrl = boot.repo_url || state.repoUrl;
       state.settings = boot.settings || {};

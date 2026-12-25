@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.2.0 — Improved Cover Art, Bundled Vazirmatn Persian Font, HLTB Tracking & Debloated Build
+
+### Fixed & Improved
+- **Cover art fetching (`core/covers.py`):**
+  - Added **Epic Games Store** public catalog lookup (`1200×1600` tall box art + wide hero art) — fixes exclusives like **Alan Wake 2**.
+  - Added **title similarity filtering** so unrelated DLC results (e.g. *Beat Saber* tracks) are never chosen.
+  - Added **Steam `appdetails` hashed URL fallback** when legacy `/library_600x900` / `/header.jpg` return 404 — fixes **Halo: Campaign Evolved** (`2806050`) and newer titles.
+  - Added last-resort **Wikipedia REST summary** fallback with proper app User-Agent.
+- **Debloated standalone installer:** Shrunk `Kestrel-Launcher-Setup-1.2.0.exe` from **24.28 MB → 16.02 MB** (~34% smaller) by stripping 383 redundant `.pyc` files, unused `PIL/_avif.cp314-win_amd64.pyd`, and unused `sqlite3.dll`, using max DEFLATE compression with zero lost features.
+
+### Added
+- **Bundled `Vazirmatn` Persian font & expanded translations:** Added offline `Vazirmatn` `.woff2` font files (400/500/600/700) in `ui/assets/fonts/` with `.woff2` MIME serving in `Kestrel.pyw`, and expanded `ui/i18n.js` across Backups/Cloud, Stats, Tier List/Top 10, DLSS/OptiScaler Studio, UE Tweaker, Post-FX, Media, Trophies, and Onboarding.
+- **HowLongToBeat / Completion Tracking (`core/hltb.py`):** Added Main Story / Main + Extras / Completionist progress tracking in Game Detail → Overview with **Search on HLTB** browser link and manual entry (since `howlongtobeat.com` gates automated HTTP requests behind a Fastly browser challenge).
+
 ## v1.1.2 — Persian (RTL), Can I Run It? + RT/PT Ratings, Tray, Launch Profiles & Big Picture
 
 ### Added

@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/praetor-git/kestrel-launcher/releases/latest"><strong>Download v1.1.2 Installer</strong></a>
+  <a href="https://github.com/praetor-git/kestrel-launcher/releases/latest"><strong>Download v1.2.0 Installer</strong></a>
   &middot;
   <a href="#features">Features</a>
   &middot;
@@ -25,7 +25,7 @@
 ## Features
 
 ### Library & Experience
-- **English & Persian (فارسی — RTL)** support with full right-to-left layout mirroring and instant switching in Settings.
+- **English & Persian (فارسی — RTL)** support with bundled offline `Vazirmatn` fonts, expanded translations, full right-to-left layout mirroring, and instant switching in Settings.
 - **Big Picture / Controller Mode** (`F11` or topbar gamepad button) using the native Gamepad API (Xbox/XInput, DualSense, Switch Pro).
 - **Can I Run It?** sidebar section with detailed hardware specs, **relative** online ratings (incl. **Ray Tracing** & **Path Tracing**), and approximate FPS estimates for installed & Steam online titles.
 - **Per-Game Launch Profiles** and **Playtime & Crash Watchdog** with recovery shortcuts.
@@ -36,7 +36,7 @@
   - Dark: `obsidian`, `ember`, `graphite`, `emerald`, `oled`
   - Light: `arctic`, `paper`, `matcha`, `solarized`, `sakura`
 - **Smart DRM-free game scanning** with automatic executable ranking and game engine detection.
-- **Automatic cover art & genre fetching** from Steam Store and GOG (with optional SteamGridDB API key support) and auto-sorting into editable/removable sidebar folders.
+- **Automatic cover art & genre fetching** from Steam Store (incl. hashed CDN fallback), Epic Games Store (1200×1600 vertical covers for exclusives like Alan Wake 2), GOG, optional SteamGridDB, and Wikipedia fallback and auto-sorting into editable/removable sidebar folders.
 - **Playtime & play history tracking** using `psutil` child-process monitoring, plus break reminders and optional minimize-on-launch / restore-on-exit.
 - **Tier Lists & Top 10 Maker** for organizing and sharing your favorite games.
 - **Nexus Mods shortcut** per game with slug resolution and curated overrides.
@@ -76,7 +76,7 @@
 ## Installation
 
 ### Option 1 — Standalone Windows Installer (Recommended)
-1. Download **`Kestrel-Launcher-Setup-1.1.2.exe`** from the [Releases](https://github.com/praetor-git/kestrel-launcher/releases/latest) page.
+1. Download **`Kestrel-Launcher-Setup-1.2.0.exe`** from the [Releases](https://github.com/praetor-git/kestrel-launcher/releases/latest) page.
 2. Run the installer and follow the setup wizard (includes options for Desktop and Start Menu shortcuts).
 3. Launch **Kestrel Launcher** — no separate Python installation is required.
 
@@ -121,6 +121,7 @@ kestrel-launcher/
 │   ├── saves.py           # Save path discovery & deduplicated zip backups
 │   ├── cloud_sync.py      # Cloud folder sync & Google Drive OAuth 2.0 PKCE
 │   ├── achievements.py    # PlayStation-style trophy system & Steam schema sync
+│   ├── hltb.py            # Completion-time tracker (browser HLTB link + manual entry)
 │   ├── covers.py          # Multi-source cover art fetcher & accent color extractor
 │   ├── genres.py          # Automatic game genre & metadata fetcher
 │   ├── nexus.py           # Nexus Mods slug resolver

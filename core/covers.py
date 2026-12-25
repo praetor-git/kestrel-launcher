@@ -1,4 +1,4 @@
-"""Multi-source cover art fetcher (Steam Store, optional SteamGridDB, GOG, local fallback) + dominant color extraction."""
+"""Multi-source cover art fetcher (Steam Store, Epic Games Store, GOG, optional SteamGridDB, Wikipedia fallback) + dominant color extraction."""
 
 from __future__ import annotations
 
@@ -17,9 +17,61 @@ from PIL import Image, ImageDraw, ImageFont
 from .storage import COVERS_DIR
 
 HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AntigravityLauncher/1.0",
+    "User-Agent": "KestrelLauncher/1.2 (+https://github.com/praetor-git/kestrel-launcher)",
     "Accept": "application/json,image/*,*/*;q=0.8",
 }
+
+
+def _norm_match_text(s: str) -> str:
+    low = str(s or "").lower()
+    low = re.sub(r"[^a-z0-9\u0600-\u06ff]+", " ", low)
+    return " ".join(low.split())
+
+
+def _title_match_score(query: str, candidate: str) -> float:
+    """Return 0..1 similarity score so bogus DLC matches (e.g. Beat Saber tracks) are rejected."""
+    qn = _norm_match_text(query)
+    cn = _norm_match_text(candidate)
+    if not qn or not cn:
+        return 0.0
+    if qn == cn:
+        return 1.0
+    qtoks = set(qn.split())
+    ctoks = set(cn.split())
+    if not qtoks or not ctoks:
+        return 0.0
+    inter = len(qtoks & ctoks)
+    # Require high query coverage and penalize huge unrelated extras (like "Beat Saber - ... - Artist - Song")
+    cov = inter / len(qtoks)
+    jacc = inter / len(qtoks | ctoks)
+    penalty = 0.0
+    if any(w in ctoks for w in ("soundtrack", "ost", "demo", "dlc", "pack", "upgrade", "wallpaper", "artbook", "mixtape")) and not any(w in qtoks for w in ("soundtrack", "ost", "demo", "dlc", "pack", "upgrade")):
+        penalty = 0.28
+    return max(0.0, round(cov * 0.6 + jacc * 0.4 - penalty, 3))
+
+
+def _steam_appdetails_images(appid: str) -> dict[str, str]:
+    """Fetch live hashed image URLs from Steam appdetails (fixes newer games whose legacy URLs 404)."""
+    if not str(appid).isdigit():
+        return {}
+    try:
+        r = requests.get(
+            f"https://store.steampowered.com/api/appdetails?appids={appid}&l=english&cc=US",
+            headers=HEADERS,
+            timeout=7,
+        )
+        if r.status_code != 200:
+            return {}
+        block = (r.json() or {}).get(str(appid)) or {}
+        if not block.get("success"):
+            return {}
+        data = block.get("data") or {}
+        return {
+            "header_url": str(data.get("header_image") or ""),
+            "hero_url": str(data.get("background_raw") or data.get("background") or ""),
+        }
+    except Exception:
+        return {}
 
 
 def _game_cover_dir(game_id: str) -> Path:
@@ -263,35 +315,135 @@ def search_steamgriddb_candidates(query: str, api_key: str, limit: int = 6) -> l
         return []
 
 
+def search_epic_candidates(query: str, limit: int = 5) -> list[dict[str, Any]]:
+    """Search Epic Games Store public catalog (returns 1200x1600 vertical covers for Alan Wake 2 & exclusives)."""
+    try:
+        resp = requests.post(
+            "https://store.epicgames.com/graphql",
+            headers={**HEADERS, "Content-Type": "application/json"},
+            json={
+                "query": (
+                    'query($q: String!, $c: Int!) { Catalog { searchStore('
+                    'allowCountries: "US", category: "games/edition/base", count: $c, keywords: $q'
+                    ') { elements { id title keyImages { type url } } } } }'
+                ),
+                "variables": {"q": query, "c": limit},
+            },
+            timeout=8,
+        )
+        if resp.status_code != 200:
+            return []
+        elements = (
+            ((resp.json() or {}).get("data") or {})
+            .get("Catalog", {})
+            .get("searchStore", {})
+            .get("elements", [])
+        )
+        results: list[dict[str, Any]] = []
+        for el in elements:
+            imgs = {im.get("type"): im.get("url") for im in (el.get("keyImages") or []) if isinstance(im, dict) and im.get("url")}
+            tall = imgs.get("DieselStoreFrontTall") or imgs.get("OfferImageTall") or imgs.get("Thumbnail") or ""
+            wide = imgs.get("DieselStoreFrontWide") or imgs.get("OfferImageWide") or ""
+            if not (tall or wide):
+                continue
+            results.append({
+                "source": "Epic",
+                "id": str(el.get("id") or ""),
+                "name": str(el.get("title") or query),
+                "cover_url": tall or wide,
+                "cover_fallback": imgs.get("OfferImageTall") or wide,
+                "header_url": wide or tall,
+                "hero_url": wide,
+                "logo_url": "",
+            })
+        return results
+    except Exception:
+        return []
+
+
+def search_wikipedia_candidates(query: str) -> list[dict[str, Any]]:
+    """Last-resort official box/key art via Wikipedia REST summary (proper Kestrel UA required)."""
+    candidates_titles = [query.strip(), query.strip().replace(":", "")]
+    seen: set[str] = set()
+    for qt in candidates_titles:
+        slug = qt.replace(" ", "_")
+        if not slug or slug in seen:
+            continue
+        seen.add(slug)
+        try:
+            r = requests.get(
+                f"https://en.wikipedia.org/api/rest_v1/page/summary/{urllib.parse.quote(slug)}",
+                headers=HEADERS,
+                timeout=7,
+            )
+            if r.status_code != 200:
+                continue
+            d = r.json() or {}
+            orig = (d.get("originalimage") or {}).get("source") or ""
+            thumb = (d.get("thumbnail") or {}).get("source") or ""
+            if orig or thumb:
+                return [{
+                    "source": "Wikipedia",
+                    "id": str(d.get("pageid") or ""),
+                    "name": str(d.get("title") or query),
+                    "cover_url": orig or thumb,
+                    "cover_fallback": thumb,
+                    "header_url": thumb or orig,
+                    "hero_url": "",
+                    "logo_url": "",
+                }]
+        except Exception:
+            continue
+    return []
+
+
 def search_cover_candidates(query: str, steamgriddb_api_key: str = "") -> list[dict[str, Any]]:
     candidates: list[dict[str, Any]] = []
     if steamgriddb_api_key:
         candidates.extend(search_steamgriddb_candidates(query, steamgriddb_api_key, limit=6))
     candidates.extend(search_steam_candidates(query, limit=6))
+    candidates.extend(search_epic_candidates(query, limit=4))
     candidates.extend(search_gog_candidates(query, limit=4))
+    if not any(_title_match_score(query, c.get("name", "")) >= 0.72 for c in candidates):
+        candidates.extend(search_wikipedia_candidates(query))
     return candidates
 
 
 def apply_cover_candidate(game_id: str, candidate: dict[str, Any]) -> dict[str, Any]:
     """Download cover, hero, and optional logo from a candidate dict into data/covers/<game_id>/."""
     gdir = _game_cover_dir(game_id)
+    # If Steam candidate's legacy URLs 404 (e.g. Halo: Campaign Evolved), fall back to appdetails hashed URLs
+    cand = dict(candidate)
     cover_path = ""
     for url_key in ("cover_url", "cover_fallback", "header_url"):
-        u = candidate.get(url_key, "")
+        u = cand.get(url_key, "")
         if u:
             cover_path = _download_image(u, gdir / "cover")
             if cover_path:
                 break
+    if not cover_path and cand.get("source") == "Steam" and str(cand.get("id", "")).isdigit():
+        ad_imgs = _steam_appdetails_images(str(cand["id"]))
+        if ad_imgs.get("header_url"):
+            cover_path = _download_image(ad_imgs["header_url"], gdir / "cover")
+            if not cand.get("hero_url") and ad_imgs.get("hero_url"):
+                cand["hero_url"] = ad_imgs["hero_url"]
     hero_path = ""
     for url_key in ("hero_url", "header_url"):
-        u = candidate.get(url_key, "")
+        u = cand.get(url_key, "")
         if u:
             hero_path = _download_image(u, gdir / "hero")
             if hero_path:
                 break
+    if not hero_path and cand.get("source") == "Steam" and str(cand.get("id", "")).isdigit():
+        ad_imgs = _steam_appdetails_images(str(cand["id"]))
+        for k in ("hero_url", "header_url"):
+            if ad_imgs.get(k):
+                hero_path = _download_image(ad_imgs[k], gdir / "hero")
+                if hero_path:
+                    break
     logo_path = ""
-    if candidate.get("logo_url"):
-        logo_path = _download_image(candidate["logo_url"], gdir / "logo")
+    if cand.get("logo_url"):
+        logo_path = _download_image(cand["logo_url"], gdir / "logo")
 
     accent = extract_accent_color(cover_path or hero_path) if (cover_path or hero_path) else "#58a6ff"
     return {
@@ -300,12 +452,23 @@ def apply_cover_candidate(game_id: str, candidate: dict[str, Any]) -> dict[str, 
         "hero_path": hero_path,
         "logo_path": logo_path,
         "accent_color": accent,
-        "steam_appid": candidate.get("id", "") if candidate.get("source") == "Steam" else "",
+        "steam_appid": cand.get("id", "") if cand.get("source") == "Steam" else "",
     }
 
 
+def _pick_best_match(query: str, cands: list[dict[str, Any]], min_score: float = 0.72) -> dict[str, Any] | None:
+    best = None
+    best_sc = 0.0
+    for c in cands:
+        sc = _title_match_score(query, c.get("name", ""))
+        if sc > best_sc:
+            best_sc = sc
+            best = c
+    return best if (best and best_sc >= min_score) else None
+
+
 def fetch_cover_art(game: dict[str, Any], steamgriddb_api_key: str = "") -> dict[str, Any]:
-    """Automatically fetch best available cover + hero + logo, with graceful offline poster fallback."""
+    """Automatically fetch best matching cover + hero + logo (Steam, Epic, GOG, SteamGridDB, Wikipedia)."""
     game_id = game["id"]
     title = game.get("title", "Game")
     appid = str(game.get("steam_appid", "") or "").strip()
@@ -328,27 +491,47 @@ def fetch_cover_art(game: dict[str, Any], steamgriddb_api_key: str = "") -> dict
 
     # 2. Optional SteamGridDB
     if steamgriddb_api_key:
-        sgdb = search_steamgriddb_candidates(title, steamgriddb_api_key, limit=3)
-        if sgdb:
-            res = apply_cover_candidate(game_id, sgdb[0])
+        sgdb = search_steamgriddb_candidates(title, steamgriddb_api_key, limit=4)
+        best = _pick_best_match(title, sgdb, min_score=0.65)
+        if best:
+            res = apply_cover_candidate(game_id, best)
             if res["ok"]:
                 return {**res, "source": "SteamGridDB"}
 
-    # 3. Steam Store search
-    steam = search_steam_candidates(title, limit=4)
-    if steam:
-        res = apply_cover_candidate(game_id, steam[0])
+    # 3. Steam Store search (reject unrelated DLC matches via title similarity!)
+    steam = search_steam_candidates(title, limit=5)
+    best_steam = _pick_best_match(title, steam, min_score=0.72)
+    if best_steam:
+        # Check if portrait library_600x900 actually exists; if not, check Wikipedia portrait key art / Epic first!
+        res = apply_cover_candidate(game_id, best_steam)
         if res["ok"]:
             return {**res, "source": "Steam"}
 
-    # 4. GOG catalog search (awesome for DRM-free classics!)
-    gog = search_gog_candidates(title, limit=3)
-    if gog:
-        res = apply_cover_candidate(game_id, gog[0])
+    # 4. Epic Games Store (1200x1600 tall art — solves Alan Wake 2 & Epic exclusives!)
+    epic = search_epic_candidates(title, limit=5)
+    best_epic = _pick_best_match(title, epic, min_score=0.72)
+    if best_epic:
+        res = apply_cover_candidate(game_id, best_epic)
+        if res["ok"]:
+            return {**res, "source": "Epic Games Store"}
+
+    # 5. GOG catalog search (great for DRM-free classics!)
+    gog = search_gog_candidates(title, limit=4)
+    best_gog = _pick_best_match(title, gog, min_score=0.72)
+    if best_gog:
+        res = apply_cover_candidate(game_id, best_gog)
         if res["ok"]:
             return {**res, "source": "GOG"}
 
-    # 5. Clean offline generated poster
+    # 6. Wikipedia REST summary (official box/key art fallback)
+    wiki = search_wikipedia_candidates(title)
+    best_wiki = _pick_best_match(title, wiki, min_score=0.65)
+    if best_wiki:
+        res = apply_cover_candidate(game_id, best_wiki)
+        if res["ok"]:
+            return {**res, "source": "Wikipedia"}
+
+    # 7. Clean offline generated poster
     gen_path, accent = generate_fallback_poster(game_id, title)
     return {
         "ok": True,

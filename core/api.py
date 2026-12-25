@@ -98,6 +98,7 @@ from .saves import (
     update_backup_note,
 )
 from .scanner import analyze_game_folder, clean_game_title, detect_engine, extract_steam_appid, find_game_executables, scan_library_root
+from .hltb import fetch_hltb_estimate
 from .perf_estimator import estimate_game_performance, rate_hardware, search_online_titles
 from .storage import APP_NAME, APP_REPO_SLUG, APP_REPO_URL, APP_ROOT, APP_VERSION, BACKUPS_DIR, COVERS_DIR, DATA_DIR, DLSS_VAULT_DIR, LOGS_DIR, OPTISCALER_VAULT_DIR, RANKING_ASSETS_DIR, Storage
 from .updater import apply_local_update_package, check_for_updates, download_and_apply_update
@@ -2083,3 +2084,39 @@ class LauncherAPI:
         if log_path.is_file():
             return self.open_in_explorer(str(log_path))
         return self.open_in_explorer(str(LOGS_DIR))
+
+    # ==========================================================
+    # HowLongToBeat Estimates (v1.2.0)
+    # ==========================================================
+    def fetch_game_hltb(self, game_id: str, force_refresh: bool = False) -> dict[str, Any]:
+        game = self._storage.get_game(game_id)
+        if not game:
+            return {"ok": False, "error": "Game not found."}
+        res = fetch_hltb_estimate(game["title"], force_refresh=force_refresh)
+        if res.get("ok"):
+            upd = self._storage.update_game(game_id, {"hltb": res})
+            return {"ok": True, "hltb": res, "game": self._decorate_game(upd) if upd else None}
+        return res
+
+    def save_game_hltb(
+        self,
+        game_id: str,
+        main_hrs: float = 0,
+        extra_hrs: float = 0,
+        comp_hrs: float = 0,
+    ) -> dict[str, Any]:
+        game = self._storage.get_game(game_id)
+        if not game:
+            return {"ok": False, "error": "Game not found."}
+        entry = {
+            "ok": True,
+            "source": "Manual",
+            "matched_name": game["title"],
+            "main_hrs": max(0.0, round(float(main_hrs or 0), 1)),
+            "extra_hrs": max(0.0, round(float(extra_hrs or 0), 1)),
+            "comp_hrs": max(0.0, round(float(comp_hrs or 0), 1)),
+            "fetched_at": int(time.time()),
+            "manual": True,
+        }
+        upd = self._storage.update_game(game_id, {"hltb": entry})
+        return {"ok": True, "hltb": entry, "game": self._decorate_game(upd) if upd else None}

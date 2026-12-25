@@ -23,6 +23,8 @@ from core.storage import COVERS_DIR, LOGS_DIR, RANKING_ASSETS_DIR, Storage  # no
 
 UI_DIR = APP_DIR / "ui"
 ICON_PATH = UI_DIR / "assets" / "kestrel.ico"
+mimetypes.add_type("font/woff2", ".woff2")
+mimetypes.add_type("font/woff", ".woff")
 
 
 def _setup_logging() -> None:

@@ -12,7 +12,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "1.1.2"
+APP_VERSION = "1.2.0"
 APP_NAME = "Kestrel"
 APP_REPO_SLUG = "praetor-git/kestrel-launcher"
 APP_REPO_URL = f"https://github.com/{APP_REPO_SLUG}"
