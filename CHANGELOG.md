@@ -1,5 +1,26 @@
 # Changelog
 
+## v1.2.1 — Native Rust Beta, Lag-Free Tier List Search, Trophy & Scroll Fixes, Runtime Badge & Elevation Support
+
+### Added
+- **Native Rust Beta Build (`rust/`):** Full v1.2.1 feature parity in a self-contained **4.92 MB** installer (`Kestrel-Launcher-Rust-Setup-1.2.1-beta.exe`, `9.50 MB` extracted / `7` files) with dedicated WebView2 data directory (`data/webview2`), panic hook + `app.log` diagnostics, native Win32 system tray icon (`Shell_NotifyIconW`), separate Desktop shortcut (`Kestrel Launcher (Rust)`), and `KestrelLauncherRust` uninstall entry for clean side-by-side use alongside Python.
+- **Tier List Series / Genre / Year Online Search (`core/ranking_search.py`, `rust/src/ranking_search.rs`):**
+  - **No default library dump:** Tier List pool now starts empty and lag-free instead of rendering all library covers at once.
+  - **Search Series / Genre** modal pulls franchises (e.g. `resident evil` → 29–30 games) from Steam (`category1=998`, games only) and exact genre + release-year matches (e.g. `racing 2022`) from GOG Catalog v1, with thumbnail checklists and Select All / Clear.
+  - **From Library** checklist modal lets you pick only the installed games you want to rank.
+- **Clear Build / Runtime Indicator:** Added `Python` / `Rust Beta Build` badges to the sidebar footer, Settings header, Software Updates card, About card, Onboarding wizard, and Command Palette.
+
+### Fixed
+- **Rust WebView2 boot/click freeze (`rust/src/main.rs`):** Fixed the `Proxy` bridge trapping `prop === "then"`, which made `await waitForApi()` hang forever before `bindChrome()` and `renderMain()` could run. Also added `/favicon.ico` serving and path-traversal guards on `/covers/` and `/ranking_assets/`.
+- **Rust Trophy Case crash (`rust/src/achievements.rs`):** Added missing `total_counts`, `platinum_earned`, `earned_points`, `synced`, `appid`, `emulator_label`, `total_games_with_trophies`, and `recent` fields matching Python's schema.
+- **Windows system proxy support in Rust (`rust/src/ranking_search.rs`):** Added `build_http_client()` reading `HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings` so GOG, Steam, Epic, and hardware DB requests work seamlessly behind Windows proxies.
+- **`Hades II` / `\Ship\` vs `\Release\` exe scanning (`core/scanner.py`, `rust/src/scanner.rs`):** Prioritized `\Ship\` folders over `\Release\` and ranked title-token matches before file size (fixes picking `Release\Hades2.exe` or `Ship\F10.exe` instead of `Ship\Hades2.exe`).
+- **`RUNASADMIN` / Error `740` elevation fallback (`core/launcher.py`, `rust/src/launcher.rs`):** Automatically falls back to Win32 `ShellExecuteW(..., "runas", ...)` when launching executables flagged as `RUNASADMIN` in Windows `AppCompatFlags\Layers`, and tracks elevated processes via `sysinfo`.
+
+### Performance & Scroll Optimizations
+- **Rust backend:** Parallelized `get_trophy_profile` with Rayon + 15s cache (`64.66 ms` → `28.41 ms` cold / `1.12 ms` warm on 94 games), added 10s `file_exists_cache` + zero-clone `Storage::with_library()` (`get_bootstrap` `9.16 ms` → `2.47 ms`, 16× burst `44.4 ms` → `20.5 ms`), expanded HTTP workers (`4 → 8`), zero-copy static asset responses, immutable cache headers, pooled `reqwest` clients, and pre-compiled `Lazy<Regex>` patterns.
+- **UI scrolling (Rust & Python):** Added `loading="lazy" decoding="async"`, CSS `contain: layout style paint`, `content-visibility: auto`, lighter resting tile shadows, and optimized `attachSmoothWheel` (bypassing redundant `getComputedStyle` DOM walks and caching `maxY`) for smoother high-refresh scrolling in Tier List & Trophy Case.
+
 ## v1.2.0 — Improved Cover Art, Bundled Vazirmatn Persian Font, HLTB Tracking & Debloated Build
 
 ### Fixed & Improved

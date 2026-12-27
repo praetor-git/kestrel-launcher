@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/praetor-git/kestrel-launcher/releases/latest"><strong>Download v1.2.0 Installer</strong></a>
+  <a href="https://github.com/praetor-git/kestrel-launcher/releases/latest"><strong>Download v1.2.1 (Python &amp; Rust Beta)</strong></a>
   &middot;
   <a href="#features">Features</a>
   &middot;
@@ -38,7 +38,9 @@
 - **Smart DRM-free game scanning** with automatic executable ranking and game engine detection.
 - **Automatic cover art & genre fetching** from Steam Store (incl. hashed CDN fallback), Epic Games Store (1200×1600 vertical covers for exclusives like Alan Wake 2), GOG, optional SteamGridDB, and Wikipedia fallback and auto-sorting into editable/removable sidebar folders.
 - **Playtime & play history tracking** using `psutil` child-process monitoring, plus break reminders and optional minimize-on-launch / restore-on-exit.
-- **Tier Lists & Top 10 Maker** for organizing and sharing your favorite games.
+- **Tier Lists & Top 10 Maker** with lag-free on-demand pools (no default library dump), **Search Series / Genre / Year** online (e.g. `resident evil` or `racing 2022` via Steam & GOG), and a **From Library** checklist picker.
+- **Clear Build Indicator** (`Python` / `Rust`) shown in the sidebar footer, Settings header, About card, Onboarding wizard, and Command Palette.
+- **Python & Native Rust Beta Builds** can be installed side-by-side with separate Desktop shortcuts (`Kestrel Launcher (Python)` and `Kestrel Launcher (Rust)`).
 - **Nexus Mods shortcut** per game with slug resolution and curated overrides.
 
 ### Saves & Cloud Sync
@@ -75,10 +77,20 @@
 
 ## Installation
 
-### Option 1 — Standalone Windows Installer (Recommended)
-1. Download **`Kestrel-Launcher-Setup-1.2.0.exe`** from the [Releases](https://github.com/praetor-git/kestrel-launcher/releases/latest) page.
+### Option 1 — Standalone Windows Installers (Recommended)
+
+Choose either the **Python** build or the **Native Rust Beta** build (both can be installed side-by-side with separate shortcuts and share `%LOCALAPPDATA%\Kestrel Launcher\data`):
+
+| Build | Installer | Size | Host RAM | Installer Size |
+|---|---|---:|---:|---:|
+| **Python v1.2.1** (stable) | `Kestrel-Launcher-Setup-1.2.1.exe` | ~42 MB extracted | ~118 MB | **15.75 MB** |
+| **Rust v1.2.1-beta** (native) | `Kestrel-Launcher-Rust-Setup-1.2.1-beta.exe` | ~9.5 MB extracted | ~39 MB | **4.92 MB** |
+
+1. Download your preferred installer from the [Releases](https://github.com/praetor-git/kestrel-launcher/releases/latest) page.
 2. Run the installer and follow the setup wizard (includes options for Desktop and Start Menu shortcuts).
-3. Launch **Kestrel Launcher** — no separate Python installation is required.
+3. Launch **Kestrel Launcher** — no separate Python or 7-Zip installation is required.
+
+> **Benchmark highlights (Rust v1.2.1-beta vs Python v1.2.0):** **3.2× smaller** installer, **4.4× smaller** installed footprint (`7` files vs `1,064`), **3× lower** launcher host RAM (`39 MB` vs `118 MB`), **2.47 ms** `get_bootstrap` median (`94` games), **28 ms** cold / **1.12 ms** warm Trophy Case scan (vs `1,068 ms` uncached in Python), and **1.05 ms** cold hardware detection (vs `27.1 ms`).
 
 > **Requirements:** Windows 10 or Windows 11 (64-bit) and [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) (pre-installed on Windows 11 and most Windows 10 systems).
 
@@ -122,6 +134,7 @@ kestrel-launcher/
 │   ├── cloud_sync.py      # Cloud folder sync & Google Drive OAuth 2.0 PKCE
 │   ├── achievements.py    # PlayStation-style trophy system & Steam schema sync
 │   ├── hltb.py            # Completion-time tracker (browser HLTB link + manual entry)
+│   ├── ranking_search.py  # Keyless Steam & GOG series/genre/year search for Tier Lists
 │   ├── covers.py          # Multi-source cover art fetcher & accent color extractor
 │   ├── genres.py          # Automatic game genre & metadata fetcher
 │   ├── nexus.py           # Nexus Mods slug resolver
@@ -139,8 +152,13 @@ kestrel-launcher/
     ├── index.html
     ├── styles.css         # 10 gradient themes & responsive layouts
     ├── icons.js
+    ├── i18n.js            # English & Persian (RTL) translations
     ├── app.js
-    └── assets/            # Kestrel branding & app icon
+    └── assets/            # Kestrel branding, icon & offline Vazirmatn fonts
+rust/                      # Native Rust beta rewrite (tao + wry WebView2 + tiny_http)
+├── Cargo.toml
+├── build.rs
+└── src/                   # Full v1.2.1 backend parity + Win32 tray & system proxy support
 ```
 
 ---

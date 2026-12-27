@@ -42,6 +42,7 @@
   const state = {
     api: null,
     appVersion: "1.2.0",
+    runtime: "python",
     repoSlug: "praetor-git/kestrel-launcher",
     repoUrl: "https://github.com/praetor-git/kestrel-launcher",
     settings: {},
@@ -93,6 +94,14 @@
     heroGameId: null,
     mainToken: 0,
     detailToken: 0,
+  };
+
+  const isRustBuild = () => state.runtime === "rust";
+  const runtimeName = () => (isRustBuild() ? "Rust" : "Python");
+  const runtimePillHtml = (compact = false) => {
+    const cls = isRustBuild() ? "pill-warning" : "pill-accent";
+    const lbl = isRustBuild() ? (compact ? "Rust" : "Rust Beta Build") : (compact ? "Python" : "Python Build");
+    return `<span class="pill ${cls} mono" style="${compact ? "font-size:10px;padding:1px 6px" : "font-size:11.5px"}">${lbl}</span>`;
   };
 
   function setMaximizedUI(isMax) {
@@ -339,11 +348,11 @@
   function resolveRankItem(ref) {
     if (!ref) return null;
     if (ref.type === "custom") {
-      return { key: `c:${ref.id}`, type: "custom", id: ref.id, title: ref.title || "Custom", image_url: ref.image_url || "", note: ref.note || "" };
+      return { key: `c:${ref.id}`, type: "custom", id: ref.id, title: ref.title || "Custom", image_url: ref.image_url || "", fallback_url: ref.fallback_url || "", note: ref.note || "" };
     }
     const g = getGame(ref.id);
     if (!g) return null;
-    return { key: `g:${g.id}`, type: "game", id: g.id, title: g.title, image_url: g.cover_url || "", note: ref.note || "", playtime_sec: g.playtime_sec || 0, accent_color: g.accent_color };
+    return { key: `g:${g.id}`, type: "game", id: g.id, title: g.title, image_url: g.cover_url || "", fallback_url: "", note: ref.note || "", playtime_sec: g.playtime_sec || 0, accent_color: g.accent_color };
   }
 
   // ================= HIGH-REFRESH-RATE (120/144/165/240Hz) SMOOTH WHEEL SCROLL =================
@@ -352,17 +361,19 @@
     el.__agSmoothBound = true;
     let targetY = el.scrollTop;
     let curY = el.scrollTop;
+    let maxY = 0;
     let rafId = 0;
     let lastTs = 0;
 
     function tick(ts) {
       if (!lastTs) lastTs = ts;
-      const dt = Math.min(0.05, (ts - lastTs) / 1000);
+      const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
       lastTs = ts;
-      const k = 1 - Math.exp(-22 * dt);
+      const k = 1 - Math.exp(-16.5 * dt);
       curY += (targetY - curY) * k;
-      if (Math.abs(targetY - curY) < 0.45) {
+      if (Math.abs(targetY - curY) < 0.35) {
         el.scrollTop = targetY;
+        curY = targetY;
         rafId = 0;
         lastTs = 0;
         return;
@@ -387,27 +398,31 @@
     el.addEventListener("wheel", (e) => {
       if (!state.settings.smooth_scroll || state.settings.motion === "instant") return;
       if (e.ctrlKey || e.metaKey || e.shiftKey) return;
-      let node = e.target;
-      while (node && node !== el) {
-        if (node.scrollHeight > node.clientHeight + 2) {
-          const ov = getComputedStyle(node).overflowY;
-          if (ov === "auto" || ov === "scroll") return;
+      // Skip expensive nested-scroll DOM/style checks on dense tile/card targets
+      const fastBypass = e.target && e.target.closest && e.target.closest(".rank-tile, .game-card, .trophy-game-card, .tier-label-box");
+      if (!fastBypass) {
+        let node = e.target;
+        while (node && node !== el) {
+          if (node.scrollHeight > node.clientHeight + 2) {
+            const ov = getComputedStyle(node).overflowY;
+            if (ov === "auto" || ov === "scroll") return;
+          }
+          node = node.parentElement;
         }
-        node = node.parentElement;
       }
       // Trackpad & high-res free-spin micro-deltas pass through natively
-      if (Math.abs(e.deltaY) < 48 && e.deltaMode === 0) {
+      if (Math.abs(e.deltaY) < 32 && e.deltaMode === 0) {
         cancelSmooth();
         return;
       }
       e.preventDefault();
-      const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+      maxY = Math.max(0, el.scrollHeight - el.clientHeight);
       if (!rafId) {
         curY = el.scrollTop;
         targetY = el.scrollTop;
       }
       const mult = e.deltaMode === 1 ? 36 : e.deltaMode === 2 ? el.clientHeight * 0.85 : 1;
-      targetY = Math.max(0, Math.min(maxScroll, targetY + e.deltaY * mult * 1.1));
+      targetY = Math.max(0, Math.min(maxY, targetY + e.deltaY * mult * 1.15));
       if (!rafId) rafId = requestAnimationFrame(tick);
     }, { passive: false });
 
@@ -790,7 +805,10 @@
       $("#sidebar-hw").innerHTML = `<strong title="${esc(g.name || "")}">${esc(g.name || "Detecting GPU…")}</strong><span>${g.vram_gb ? `${g.vram_gb} GB VRAM · ` : ""}${Math.round(state.hardware.ram_gb || 0)} GB RAM</span>`;
     }
     const verEl = $("#sidebar-ver");
-    if (verEl) verEl.textContent = `Kestrel v${state.appVersion}`;
+    if (verEl) {
+      const rt = runtimeName();
+      verEl.innerHTML = `Kestrel v${esc(state.appVersion)} · <span class="rt-tag rt-${isRustBuild() ? "rust" : "python"}">${rt}</span>`;
+    }
   }
 
   function openEditFolderModal(colName) {
@@ -1474,25 +1492,295 @@
   }
 
   function tileHtml(item, sourceZone, sourceIdx) {
+    const fbAttr = item.fallback_url ? ` onerror="if(this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';}" data-fb="${esc(item.fallback_url)}"` : "";
     return `
       <div class="rank-tile" draggable="true" data-rkey="${esc(item.key)}" data-rtype="${item.type}" data-rid="${esc(item.id)}" data-srczone="${esc(sourceZone)}" data-srcidx="${sourceIdx}" title="${esc(item.title)}">
         ${item.image_url
-          ? `<img src="${esc(item.image_url)}" alt="${esc(item.title)}" />`
+          ? `<img src="${esc(item.image_url)}" alt="${esc(item.title)}" loading="lazy" decoding="async" fetchpriority="low"${fbAttr} />`
           : `<div class="rank-tile-fallback">${esc(item.title.slice(0, 22))}</div>`}
         <div class="rank-tile-cap">${esc(item.title)}</div>
-        ${sourceZone !== "pool" ? `<button class="rank-tile-del" draggable="false" data-rtiledel="1" title="Remove to unranked">×</button>` : ""}
+        ${sourceZone !== "pool"
+          ? `<button class="rank-tile-del" draggable="false" data-rtiledel="1" title="Move back to pool">×</button>`
+          : `<button class="rank-tile-del" draggable="false" data-rpooldel="1" title="Remove from pool">×</button>`}
       </div>
     `;
   }
 
+  function ensureTierPool(tl) {
+    if (!Array.isArray(tl.pool)) tl.pool = [];
+    return tl.pool;
+  }
+
+  function existingRankTitleSet(tl) {
+    const used = new Set();
+    const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    ensureTierPool(tl).forEach((it) => { const r = resolveRankItem(it); if (r) used.add(norm(r.title)); });
+    (tl.rows || []).forEach((row) => row.items.forEach((it) => { const r = resolveRankItem(it); if (r) used.add(norm(r.title)); }));
+    return used;
+  }
+
+  function openCatalogSearchModal(tl, host) {
+    const genres = [
+      ["", "Any Genre"], ["action", "Action"], ["adventure", "Adventure"], ["racing", "Racing"],
+      ["rpg", "RPG"], ["shooter", "Shooter"], ["horror", "Horror"], ["simulation", "Simulation"],
+      ["sports", "Sports"], ["strategy", "Strategy"], ["platformer", "Platformer"], ["fighting", "Fighting"],
+      ["souls", "Soulslike"], ["roguelike", "Roguelike"], ["metroidvania", "Metroidvania"],
+      ["stealth", "Stealth"], ["survival", "Survival"], ["puzzle", "Puzzle"], ["indie", "Indie"],
+    ];
+    const rowOpts = `<option value="pool">Unranked Pool</option>` + tl.rows.map((r, i) => `<option value="row:${i}">Row: ${esc(r.label)}</option>`).join("");
+    let results = [];
+    const selected = new Set();
+
+    openModal(`
+      <div class="panel-head">
+        <div>
+          <h3 class="panel-title">${icon("search")} Add Series, Genre or Year</h3>
+          <p class="panel-desc">Search a franchise (e.g. <strong>resident evil</strong>) or genre + year (e.g. <strong>racing 2022</strong>) from Steam &amp; GOG.</p>
+        </div>
+        <button class="tb-icon-btn" onclick="window.__closeModal()">${icon("close")}</button>
+      </div>
+      <div class="catalog-search-bar">
+        <input id="cat-q" class="input" placeholder="e.g. resident evil, dark souls, racing 2022…" style="flex:1" />
+        <select id="cat-genre" class="select">${genres.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select>
+        <input id="cat-year" class="input mono" type="number" min="1980" max="2035" placeholder="Year" style="width:86px" />
+        <button class="btn btn-sm btn-primary" id="cat-go">${icon("search")} Search</button>
+      </div>
+      <div id="cat-meta" class="row-inline mt-2" style="justify-content:space-between">
+        <span class="muted" style="font-size:11.5px">Results will appear below — pick the ones you want to rank.</span>
+        <div class="row-inline" style="gap:6px">
+          <button class="btn btn-xs btn-ghost" id="cat-all" disabled>Select All</button>
+          <button class="btn btn-xs btn-ghost" id="cat-none" disabled>Clear</button>
+        </div>
+      </div>
+      <div id="cat-list" class="catalog-results-grid mt-2">
+        <div class="muted" style="padding:26px;text-align:center;grid-column:1 / -1">Try searching <strong>resident evil</strong>, <strong>halo</strong>, or <strong>racing 2022</strong>.</div>
+      </div>
+      <div class="row-inline mt-3" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+        <div class="row-inline" style="gap:6px">
+          <span class="muted" style="font-size:11.5px">Add to:</span>
+          <select id="cat-dest" class="select">${rowOpts}</select>
+        </div>
+        <div class="row-inline">
+          <button class="btn btn-sm btn-ghost" onclick="window.__closeModal()">Cancel</button>
+          <button class="btn btn-sm btn-primary" id="cat-add" disabled>${icon("plus")} Add Selected (0)</button>
+        </div>
+      </div>
+    `);
+
+    const updateCount = () => {
+      const btn = $("#cat-add");
+      if (!btn) return;
+      btn.disabled = selected.size === 0;
+      btn.innerHTML = `${icon("plus")} Add Selected (${selected.size})`;
+    };
+    const renderResults = () => {
+      const box = $("#cat-list");
+      const used = existingRankTitleSet(tl);
+      const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+      if (!results.length) {
+        box.innerHTML = `<div class="muted" style="padding:26px;text-align:center;grid-column:1 / -1">No matching games found. Try a broader query or clear the year filter.</div>`;
+        $("#cat-all").disabled = true;
+        $("#cat-none").disabled = true;
+        updateCount();
+        return;
+      }
+      box.innerHTML = results.map((it, idx) => {
+        const already = used.has(norm(it.title));
+        const checked = selected.has(idx);
+        const fb = it.fallback_url ? ` onerror="if(this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';}" data-fb="${esc(it.fallback_url)}"` : "";
+        return `
+          <label class="cat-item ${checked ? "is-picked" : ""} ${already ? "is-existing" : ""}">
+            <input type="checkbox" data-cidx="${idx}" ${checked ? "checked" : ""} />
+            <div class="cat-thumb"><img src="${esc(it.image_url)}" alt="" loading="lazy" decoding="async"${fb} /></div>
+            <div class="cat-info">
+              <strong title="${esc(it.title)}">${esc(it.title)}</strong>
+              <span>${esc(it.source)}${it.year ? ` · ${esc(it.year)}` : ""}${already ? " · Added" : ""}</span>
+            </div>
+          </label>
+        `;
+      }).join("");
+      $$("[data-cidx]", box).forEach((cb) => {
+        cb.onchange = () => {
+          const i = Number(cb.dataset.cidx);
+          if (cb.checked) selected.add(i); else selected.delete(i);
+          cb.closest(".cat-item").classList.toggle("is-picked", cb.checked);
+          updateCount();
+        };
+      });
+      $("#cat-all").disabled = false;
+      $("#cat-none").disabled = false;
+      updateCount();
+    };
+    const doSearch = async () => {
+      const q = $("#cat-q").value.trim();
+      const g = $("#cat-genre").value;
+      const y = $("#cat-year").value.trim();
+      const box = $("#cat-list");
+      const goBtn = $("#cat-go");
+      goBtn.disabled = true;
+      box.innerHTML = `<div class="muted" style="padding:26px;text-align:center;grid-column:1 / -1">Searching Steam &amp; GOG…</div>`;
+      try {
+        const res = await state.api.search_ranking_catalog(q, g, y);
+        if (!res || !res.ok) {
+          box.innerHTML = `<div class="muted" style="padding:26px;text-align:center;grid-column:1 / -1">${esc(res?.error || "Search failed.")}</div>`;
+          return;
+        }
+        results = res.items || [];
+        selected.clear();
+        const used = existingRankTitleSet(tl);
+        const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+        results.forEach((it, idx) => { if (!used.has(norm(it.title))) selected.add(idx); });
+        const meta = $("#cat-meta span");
+        if (meta) {
+          const parts = [];
+          if (res.parsed?.term) parts.push(`"${res.parsed.term}"`);
+          if (res.parsed?.genre) parts.push(res.parsed.genre);
+          if (res.parsed?.year) parts.push(res.parsed.year);
+          meta.textContent = `Found ${results.length} game(s)${parts.length ? ` for ${parts.join(" · ")}` : ""}`;
+        }
+        renderResults();
+      } finally {
+        goBtn.disabled = false;
+      }
+    };
+
+    $("#cat-go").onclick = doSearch;
+    $("#cat-q").onkeydown = (e) => { if (e.key === "Enter") doSearch(); };
+    $("#cat-year").onkeydown = (e) => { if (e.key === "Enter") doSearch(); };
+    $("#cat-all").onclick = () => { results.forEach((_, i) => selected.add(i)); renderResults(); };
+    $("#cat-none").onclick = () => { selected.clear(); renderResults(); };
+    $("#cat-add").onclick = async () => {
+      const dest = $("#cat-dest").value;
+      const pool = ensureTierPool(tl);
+      const targetArr = dest.startsWith("row:") ? tl.rows[Number(dest.slice(4))].items : pool;
+      const used = existingRankTitleSet(tl);
+      const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+      let added = 0;
+      Array.from(selected).sort((a, b) => a - b).forEach((i) => {
+        const it = results[i];
+        if (!it || used.has(norm(it.title))) return;
+        used.add(norm(it.title));
+        targetArr.push({
+          type: "custom",
+          id: `${it.id || uid()}_${uid().slice(0, 4)}`,
+          title: it.title,
+          image_url: it.image_url || "",
+          fallback_url: it.fallback_url || "",
+          note: "",
+        });
+        added++;
+      });
+      tl.updated_at = Date.now() / 1000;
+      await persistRankings();
+      closeModal();
+      renderTierListEditor(host);
+      toast(`Added ${added} game(s) to ${dest === "pool" ? "Unranked Pool" : "tier row"}!`, "success");
+    };
+    setTimeout(() => $("#cat-q")?.focus(), 40);
+  }
+
+  function openLibraryPickModal(tl, host) {
+    const rowOpts = `<option value="pool">Unranked Pool</option>` + tl.rows.map((r, i) => `<option value="row:${i}">Row: ${esc(r.label)}</option>`).join("");
+    const usedIds = new Set();
+    ensureTierPool(tl).forEach((it) => { if (it.type === "game") usedIds.add(it.id); });
+    tl.rows.forEach((r) => r.items.forEach((it) => { if (it.type === "game") usedIds.add(it.id); }));
+    const available = state.games.filter((g) => !usedIds.has(g.id));
+    const selected = new Set();
+    let filterText = "";
+
+    openModal(`
+      <div class="panel-head">
+        <div>
+          <h3 class="panel-title">${icon("grid")} Add from Your Library</h3>
+          <p class="panel-desc">Pick only the installed games you want to rank (keeps the Tier List fast and uncluttered).</p>
+        </div>
+        <button class="tb-icon-btn" onclick="window.__closeModal()">${icon("close")}</button>
+      </div>
+      <div class="row-inline" style="gap:8px">
+        <input id="lp-filter" class="input" placeholder="Filter library by title or genre…" style="flex:1" />
+        <button class="btn btn-xs btn-ghost" id="lp-all">Select Shown</button>
+        <button class="btn btn-xs btn-ghost" id="lp-none">Clear</button>
+      </div>
+      <div id="lp-list" class="catalog-results-grid mt-2"></div>
+      <div class="row-inline mt-3" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+        <div class="row-inline" style="gap:6px">
+          <span class="muted" style="font-size:11.5px">Add to:</span>
+          <select id="lp-dest" class="select">${rowOpts}</select>
+        </div>
+        <div class="row-inline">
+          <button class="btn btn-sm btn-ghost" onclick="window.__closeModal()">Cancel</button>
+          <button class="btn btn-sm btn-primary" id="lp-add" disabled>${icon("plus")} Add Selected (0)</button>
+        </div>
+      </div>
+    `);
+
+    const getShown = () => {
+      const q = filterText.trim().toLowerCase();
+      if (!q) return available;
+      return available.filter((g) =>
+        (g.title || "").toLowerCase().includes(q) ||
+        (g.genres || []).some((gn) => gn.toLowerCase().includes(q))
+      );
+    };
+    const updateCount = () => {
+      const btn = $("#lp-add");
+      btn.disabled = selected.size === 0;
+      btn.innerHTML = `${icon("plus")} Add Selected (${selected.size})`;
+    };
+    const draw = () => {
+      const box = $("#lp-list");
+      const list = getShown();
+      if (!list.length) {
+        box.innerHTML = `<div class="muted" style="padding:26px;text-align:center;grid-column:1 / -1">${available.length ? "No games match that filter." : "All library games are already in this Tier List."}</div>`;
+        updateCount();
+        return;
+      }
+      box.innerHTML = list.map((g) => {
+        const checked = selected.has(g.id);
+        return `
+          <label class="cat-item ${checked ? "is-picked" : ""}">
+            <input type="checkbox" data-lgid="${esc(g.id)}" ${checked ? "checked" : ""} />
+            <div class="cat-thumb">${g.cover_url ? `<img src="${esc(g.cover_url)}" alt="" loading="lazy" decoding="async" />` : ""}</div>
+            <div class="cat-info">
+              <strong title="${esc(g.title)}">${esc(g.title)}</strong>
+              <span>${esc((g.genres || []).slice(0, 2).join(", ") || "Library")}</span>
+            </div>
+          </label>
+        `;
+      }).join("");
+      $$("[data-lgid]", box).forEach((cb) => {
+        cb.onchange = () => {
+          if (cb.checked) selected.add(cb.dataset.lgid); else selected.delete(cb.dataset.lgid);
+          cb.closest(".cat-item").classList.toggle("is-picked", cb.checked);
+          updateCount();
+        };
+      });
+      updateCount();
+    };
+    $("#lp-filter").oninput = (e) => { filterText = e.target.value; draw(); };
+    $("#lp-all").onclick = () => { getShown().forEach((g) => selected.add(g.id)); draw(); };
+    $("#lp-none").onclick = () => { selected.clear(); draw(); };
+    $("#lp-add").onclick = async () => {
+      const dest = $("#lp-dest").value;
+      const pool = ensureTierPool(tl);
+      const targetArr = dest.startsWith("row:") ? tl.rows[Number(dest.slice(4))].items : pool;
+      selected.forEach((gid) => targetArr.push({ type: "game", id: gid }));
+      tl.updated_at = Date.now() / 1000;
+      await persistRankings();
+      closeModal();
+      renderTierListEditor(host);
+      toast(`Added ${selected.size} library game(s)!`, "success");
+    };
+    draw();
+    setTimeout(() => $("#lp-filter")?.focus(), 40);
+  }
+
   function renderTierListEditor(host) {
     const tl = state.rankings.tier_lists.find((x) => x.id === state.activeTierListId);
-    const usedGameIds = new Set();
-    tl.rows.forEach((r) => r.items.forEach((it) => { if (it.type === "game") usedGameIds.add(it.id); }));
+    const pool = ensureTierPool(tl);
     const q = (state.tierSearch || "").trim().toLowerCase();
-    const unrankedAll = state.games.filter((g) => !usedGameIds.has(g.id));
-    const unranked = (q ? unrankedAll.filter((g) => g.title.toLowerCase().includes(q)) : unrankedAll)
-      .map((g) => ({ key: `g:${g.id}`, type: "game", id: g.id, title: g.title, image_url: g.cover_url || "" }));
+    const resolvedPool = pool.map((ref, idx) => ({ ref, idx, item: resolveRankItem(ref) })).filter((x) => x.item);
+    const visiblePool = q ? resolvedPool.filter((x) => x.item.title.toLowerCase().includes(q)) : resolvedPool;
     const sizeCls = `tier-size-${state.tierSize || "md"} ${state.tierShowLabels ? "show-tier-labels" : ""}`;
 
     host.innerHTML = `
@@ -1543,25 +1831,47 @@
       </div>
 
       <div class="panel ${sizeCls}">
-        <div class="panel-head">
+        <div class="panel-head" style="flex-wrap:wrap;gap:10px">
           <div>
-            <h3 class="panel-title" style="font-size:14px">${icon("grid")} Unranked Library Games <span class="pill">${unrankedAll.length}</span></h3>
-            <p class="panel-desc">Drag any cover directly into a tier row above, or drop it back here to unrank.</p>
+            <h3 class="panel-title" style="font-size:14px">${icon("grid")} Tier List Pool <span class="pill">${resolvedPool.length}</span></h3>
+            <p class="panel-desc">Add a game series, genre + year, or selected library games — library covers aren't dumped here by default so scrolling stays silky-smooth.</p>
           </div>
-          <div class="search-inline">
-            ${icon("search")}
-            <input id="tl-search" class="input" type="text" placeholder="Filter unranked…" value="${esc(state.tierSearch)}" style="width:190px" />
+          <div class="row-inline" style="flex-wrap:wrap;gap:6px">
+            <button class="btn btn-sm btn-primary" id="tl-search-catalog">${icon("search")} Search Series / Genre</button>
+            <button class="btn btn-sm btn-secondary" id="tl-add-lib">${icon("plus")} From Library</button>
+            ${resolvedPool.length ? `<button class="btn btn-xs btn-ghost" id="tl-clear-pool">${icon("trash")} Clear Pool</button>` : ""}
+            ${resolvedPool.length > 8 ? `<div class="search-inline">${icon("search")}<input id="tl-search" class="input" type="text" placeholder="Filter pool…" value="${esc(state.tierSearch)}" style="width:150px" /></div>` : ""}
           </div>
         </div>
         <div class="unranked-pool" data-zone="pool">
-          ${unranked.length ? unranked.map((it, i) => tileHtml(it, "pool", i)).join("") : `<span class="muted">${state.games.length ? (q ? "No unranked games match that filter." : "Every game in your library is ranked!") : "Add games to your library or click Custom Entry above."}</span>`}
+          ${visiblePool.length
+            ? visiblePool.map((x) => tileHtml(x.item, "pool", x.idx)).join("")
+            : `<div class="pool-empty-state">
+                <p class="muted" style="margin:0 0 10px">${resolvedPool.length && q ? "No games in pool match that filter." : "Your Tier List pool is empty and lag-free! Add a franchise (like <strong>resident evil</strong>), a genre + year (like <strong>racing 2022</strong>), or pick games from your library."}</p>
+                <div class="row-inline" style="justify-content:center;gap:8px">
+                  <button class="btn btn-sm btn-primary" id="tl-empty-catalog">${icon("search")} Search Series / Genre</button>
+                  <button class="btn btn-sm btn-secondary" id="tl-empty-lib">${icon("grid")} Pick from Library</button>
+                </div>
+              </div>`}
         </div>
       </div>
     `;
 
+    $("#tl-search-catalog").onclick = () => openCatalogSearchModal(tl, host);
+    $("#tl-add-lib").onclick = () => openLibraryPickModal(tl, host);
+    if ($("#tl-empty-catalog")) $("#tl-empty-catalog").onclick = () => openCatalogSearchModal(tl, host);
+    if ($("#tl-empty-lib")) $("#tl-empty-lib").onclick = () => openLibraryPickModal(tl, host);
+    if ($("#tl-clear-pool")) $("#tl-clear-pool").onclick = async () => {
+      tl.pool = [];
+      state.tierSearch = "";
+      tl.updated_at = Date.now() / 1000;
+      await persistRankings();
+      renderTierListEditor(host);
+    };
+
     $$("[data-tsize]", host).forEach((b) => { b.onclick = () => { state.tierSize = b.dataset.tsize; renderTierListEditor(host); }; });
     $("#tl-labels").onclick = () => { state.tierShowLabels = !state.tierShowLabels; renderTierListEditor(host); };
-    $("#tl-search").oninput = (e) => {
+    if ($("#tl-search")) $("#tl-search").oninput = (e) => {
       const val = e.target.value;
       const pos = e.target.selectionStart;
       clearTimeout(state._tlSearchTimer);
@@ -1574,12 +1884,13 @@
       if (!val) run(); else state._tlSearchTimer = setTimeout(run, 110);
     };
 
-    $("#tl-select").onchange = (e) => { state.activeTierListId = e.target.value; renderTierListEditor(host); };
+    $("#tl-select").onchange = (e) => { state.activeTierListId = e.target.value; state.tierSearch = ""; renderTierListEditor(host); };
     $("#tl-title").onchange = async (e) => { tl.title = e.target.value.trim() || "Tier List"; await persistRankings(); renderTierListEditor(host); };
     $("#tl-new").onclick = async () => {
-      const n = { id: uid(), title: `Tier List #${state.rankings.tier_lists.length + 1}`, rows: TIER_COLORS.slice(0, 6).map((c, i) => ({ id: uid(), label: ["S", "A", "B", "C", "D", "F"][i], color: c, items: [] })), updated_at: Date.now() / 1000 };
+      const n = { id: uid(), title: `Tier List #${state.rankings.tier_lists.length + 1}`, rows: TIER_COLORS.slice(0, 6).map((c, i) => ({ id: uid(), label: ["S", "A", "B", "C", "D", "F"][i], color: c, items: [] })), pool: [], updated_at: Date.now() / 1000 };
       state.rankings.tier_lists.push(n);
       state.activeTierListId = n.id;
+      state.tierSearch = "";
       await persistRankings();
       renderTierListEditor(host);
     };
@@ -1588,7 +1899,12 @@
       await persistRankings();
       renderTierListEditor(host);
     };
-    $("#tl-reset").onclick = async () => { tl.rows.forEach((r) => { r.items = []; }); await persistRankings(); renderTierListEditor(host); };
+    $("#tl-reset").onclick = async () => {
+      const p = ensureTierPool(tl);
+      tl.rows.forEach((r) => { p.push(...r.items); r.items = []; });
+      await persistRankings();
+      renderTierListEditor(host);
+    };
     if ($("#tl-del")) $("#tl-del").onclick = async () => {
       state.rankings.tier_lists = state.rankings.tier_lists.filter((x) => x.id !== tl.id);
       state.activeTierListId = state.rankings.tier_lists[0].id;
@@ -1600,9 +1916,9 @@
     $$("[data-rcol]", host).forEach((btn) => { btn.onclick = async () => { const [ri, c] = btn.dataset.rcol.split("|"); tl.rows[Number(ri)].color = c; await persistRankings(); renderTierListEditor(host); }; });
     $$("[data-rup]", host).forEach((b) => { b.onclick = async () => { const i = Number(b.dataset.rup); [tl.rows[i - 1], tl.rows[i]] = [tl.rows[i], tl.rows[i - 1]]; await persistRankings(); renderTierListEditor(host); }; });
     $$("[data-rdown]", host).forEach((b) => { b.onclick = async () => { const i = Number(b.dataset.rdown); [tl.rows[i + 1], tl.rows[i]] = [tl.rows[i], tl.rows[i + 1]]; await persistRankings(); renderTierListEditor(host); }; });
-    $$("[data-rdel]", host).forEach((b) => { b.onclick = async () => { tl.rows.splice(Number(b.dataset.rdel), 1); await persistRankings(); renderTierListEditor(host); }; });
+    $$("[data-rdel]", host).forEach((b) => { b.onclick = async () => { const [rem] = tl.rows.splice(Number(b.dataset.rdel), 1); if (rem && rem.items) ensureTierPool(tl).push(...rem.items); await persistRankings(); renderTierListEditor(host); }; });
 
-    // Remove tile back to pool
+    // Move ranked tile back to pool
     $$("[data-rtiledel]", host).forEach((btn) => {
       btn.onclick = async (e) => {
         e.stopPropagation();
@@ -1610,10 +1926,22 @@
         const zone = tile.dataset.srczone;
         const idx = Number(tile.dataset.srcidx);
         if (zone.startsWith("row:")) {
-          tl.rows[Number(zone.slice(4))].items.splice(idx, 1);
+          const [removed] = tl.rows[Number(zone.slice(4))].items.splice(idx, 1);
+          if (removed) ensureTierPool(tl).push(removed);
           await persistRankings();
           renderTierListEditor(host);
         }
+      };
+    });
+    // Remove tile from pool
+    $$("[data-rpooldel]", host).forEach((btn) => {
+      btn.onclick = async (e) => {
+        e.stopPropagation();
+        const tile = btn.closest(".rank-tile");
+        const idx = Number(tile.dataset.srcidx);
+        ensureTierPool(tl).splice(idx, 1);
+        await persistRankings();
+        renderTierListEditor(host);
       };
     });
 
@@ -1635,17 +1963,22 @@
         const drag = state.rankDrag;
         state.rankDrag = null;
         if (!drag) return;
+        const targetZone = dz.dataset.zone;
+        if (targetZone === drag.srcZone) return;
 
         let movedRef = { type: drag.type, id: drag.id };
         if (drag.srcZone.startsWith("row:")) {
           const sr = tl.rows[Number(drag.srcZone.slice(4))];
           const [removed] = sr.items.splice(drag.srcIdx, 1);
           if (removed) movedRef = removed;
+        } else if (drag.srcZone === "pool") {
+          const [removed] = ensureTierPool(tl).splice(drag.srcIdx, 1);
+          if (removed) movedRef = removed;
         }
-        const targetZone = dz.dataset.zone;
         if (targetZone.startsWith("row:")) {
-          const tr = tl.rows[Number(targetZone.slice(4))];
-          tr.items.push(movedRef);
+          tl.rows[Number(targetZone.slice(4))].items.push(movedRef);
+        } else if (targetZone === "pool") {
+          ensureTierPool(tl).push(movedRef);
         }
         tl.updated_at = Date.now() / 1000;
         await persistRankings();
@@ -2204,7 +2537,7 @@
             <div class="trophy-case-grid">
               ${prof.games.map((g) => `
                 <div class="trophy-game-card ${g.platinum_earned ? "is-plat" : ""}" data-topen="${g.id}">
-                  <div class="trophy-game-cover">${g.cover_url ? `<img src="${esc(g.cover_url)}" alt="" />` : `<div class="card-placeholder" style="padding:4px"><strong style="font-size:16px">${esc(initials(g.title))}</strong></div>`}</div>
+                  <div class="trophy-game-cover">${g.cover_url ? `<img src="${esc(g.cover_url)}" alt="" loading="lazy" decoding="async" />` : `<div class="card-placeholder" style="padding:4px"><strong style="font-size:16px">${esc(initials(g.title))}</strong></div>`}</div>
                   <div class="trophy-game-info">
                     <div>
                       <div class="row-inline" style="justify-content:space-between;flex-wrap:nowrap;gap:6px">
@@ -2448,6 +2781,7 @@
           <h2 class="toolbar-title">Settings &amp; Personalization</h2>
           <div class="toolbar-spacer"></div>
           <button class="btn btn-xs btn-secondary" id="btn-rerun-ob">${icon("sparkles")} Setup Wizard</button>
+          ${runtimePillHtml(true)}
           <span class="pill pill-accent mono">v${esc(state.appVersion)}</span>
         </div>
 
@@ -2733,7 +3067,7 @@
         <div class="panel">
           <div class="panel-head">
             <div><h3 class="panel-title">${icon("refresh")} Software Updates &amp; Storage</h3><p class="panel-desc">User data is stored independently from app binaries so updates keep all games, saves, trophies &amp; settings intact.</p></div>
-            <span class="pill pill-accent mono" style="font-size:11.5px">v${esc(state.appVersion)}</span>
+            <div class="row-inline" style="gap:6px">${runtimePillHtml(true)}<span class="pill pill-accent mono" style="font-size:11.5px">v${esc(state.appVersion)}</span></div>
           </div>
           <div class="field-grid">
             <div class="field"><label>Update Channel</label>
@@ -2765,7 +3099,7 @@
                 <span class="muted" style="font-size:12px">Fast local DRM-free game launcher, save backup vault &amp; PC tuning suite.</span>
               </div>
             </div>
-            <span class="pill pill-accent mono" style="font-size:12px">Version ${esc(state.appVersion)}</span>
+            <div class="row-inline" style="gap:6px">${runtimePillHtml(false)}<span class="pill pill-accent mono" style="font-size:12px">Version ${esc(state.appVersion)}</span></div>
           </div>
           <div class="about-links">
             <button class="btn btn-sm btn-secondary" id="btn-about-github">${icon("github")} GitHub Page</button>
@@ -4496,7 +4830,7 @@
     cmds.push({ label: "Open Backups & Public Documents Explorer", sub: "View", action: () => { closeDetail(); state.view = "backups"; renderSidebar(); renderMain(); } });
     cmds.push({ label: "Open Stats & Play History", sub: "View", action: () => { closeDetail(); state.view = "stats"; renderSidebar(); renderMain(); } });
     cmds.push({ label: "Open DLSS & OptiScaler Vault", sub: "View", action: () => { closeDetail(); state.view = "vault"; renderSidebar(); renderMain(); } });
-    cmds.push({ label: "Open Settings & Personalization", sub: `v${state.appVersion}`, action: () => { closeDetail(); state.view = "settings"; renderSidebar(); renderMain(); } });
+    cmds.push({ label: "Open Settings & Personalization", sub: `v${state.appVersion} · ${runtimeName()}`, action: () => { closeDetail(); state.view = "settings"; renderSidebar(); renderMain(); } });
     for (const t of THEMES) {
       cmds.push({ label: `Theme: ${t.name} (${t.group})`, sub: t.desc, action: async () => { applyTheme(t.id); await state.api.update_settings({ theme: t.id }); } });
     }
@@ -4649,7 +4983,7 @@
               <img src="assets/kestrel_mark.png" alt="Kestrel" onerror="this.style.display='none'" />
               <div>
                 <h2>Welcome to Kestrel</h2>
-                <p>Personalize your launcher · v${esc(state.appVersion)}</p>
+                <p>Personalize your launcher · v${esc(state.appVersion)} · ${runtimeName()}</p>
               </div>
             </div>
             <div class="ob-steps">
@@ -5471,6 +5805,7 @@
       state.api = await waitForApi();
       const boot = await state.api.get_bootstrap();
       state.appVersion = boot.app_version || "1.2.0";
+      state.runtime = String(boot.runtime || "python").toLowerCase();
       state.repoSlug = boot.repo_slug || state.repoSlug;
       state.repoUrl = boot.repo_url || state.repoUrl;
       state.settings = boot.settings || {};

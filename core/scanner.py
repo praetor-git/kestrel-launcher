@@ -237,11 +237,15 @@ def _score_exe(exe: Path, install_dir: Path, folder_title_low: str) -> int:
     if size_mb < 0.08:
         return -500
 
-    # Shipping exe for UE is strongly preferred!
+    # Shipping exe for UE and \Ship\ folders (e.g. Hades II) are strongly preferred!
     if "shipping" in name_low and "win64" in name_low:
         score += 180
     elif "shipping" in name_low:
         score += 120
+    if "\\ship\\" in full_low or "/ship/" in full_low:
+        score += 80
+    elif "\\release\\" in full_low or "/release/" in full_low:
+        score -= 30
     # Size bonus (real game exes are usually larger than tiny stubs)
     score += min(60, int(size_mb * 1.2))
     # Shallow depth bonus

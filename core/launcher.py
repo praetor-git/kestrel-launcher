@@ -121,12 +121,27 @@ class GameLauncher:
                     except (psutil.NoSuchProcess, psutil.AccessDenied):
                         pass
             else:
-                proc = subprocess.Popen(
-                    [str(exe), *args_list],
-                    cwd=work_dir,
-                    close_fds=True,
-                )
-                pid = proc.pid
+                try:
+                    proc = subprocess.Popen(
+                        [str(exe), *args_list],
+                        cwd=work_dir,
+                        close_fds=True,
+                    )
+                    pid = proc.pid
+                except OSError as ose:
+                    if os.name == "nt" and getattr(ose, "winerror", None) == 740:
+                        arg_str = " ".join(args_list)
+                        ret = ctypes.windll.shell32.ShellExecuteW(None, "runas", str(exe), arg_str or None, work_dir, 1)
+                        if ret <= 32:
+                            return {"ok": False, "error": f"Failed to launch as administrator (code {ret})."}
+                        time.sleep(0.8)
+                        target_name = exe.name.lower()
+                        for p in psutil.process_iter(["pid", "name"]):
+                            if (p.info.get("name") or "").lower() == target_name:
+                                pid = p.info["pid"]
+                                break
+                    else:
+                        raise
         except Exception as exc:
             return {"ok": False, "error": f"Could not launch game: {exc}"}
 

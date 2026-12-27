@@ -23,6 +23,7 @@ from typing import Any
 
 import webview
 
+from .ranking_search import search_ranking_catalog as _search_ranking_catalog
 from .achievements import (
     add_custom_goal,
     delete_custom_goal,
@@ -791,6 +792,7 @@ class LauncherAPI:
         return {
             "app_name": APP_NAME,
             "app_version": APP_VERSION,
+            "runtime": "python",
             "repo_slug": APP_REPO_SLUG,
             "repo_url": APP_REPO_URL,
             "settings": lib["settings"],
@@ -816,6 +818,9 @@ class LauncherAPI:
 
     def save_rankings(self, rankings: dict[str, Any]) -> dict[str, Any]:
         return {"ok": True, "rankings": self._storage.set_rankings(rankings)}
+
+    def search_ranking_catalog(self, query: str = "", genre: str = "", year: str = "") -> dict[str, Any]:
+        return _search_ranking_catalog(query=query, genre=genre, year=year)
 
     def pick_custom_ranking_image(self) -> dict[str, Any]:
         path = self.pick_file("Select image for entry", ["Images (*.png;*.jpg;*.jpeg;*.webp)", "All files (*.*)"])
@@ -2055,6 +2060,7 @@ class LauncherAPI:
             "data_dir": str(DATA_DIR),
             "is_installed": (APP_ROOT / "installed.flag").is_file(),
             "is_standalone": (APP_ROOT / "runtime" / "pythonw.exe").is_file(),
+            "runtime": "python",
             "has_7z": bool(find_7z_exe()),
         }
 
